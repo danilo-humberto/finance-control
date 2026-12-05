@@ -7,6 +7,7 @@ import {
   InstallmentStatus,
   PaymentMethod,
   Prisma,
+  TransactionType,
   type Category,
   type CreditCard,
   type Installment,
@@ -72,6 +73,10 @@ export class TransactionsService {
     userId: string,
     dto: CreateTransactionDto,
   ): Promise<TransactionResponse> {
+    this.ensureCreditCardIsUsedOnlyForExpenses(
+      dto.transactionType,
+      dto.paymentMethod,
+    );
     await this.ensureCategoryBelongsToUser(userId, dto.categoryId);
 
     if (dto.subcategoryId) {
@@ -100,7 +105,7 @@ export class TransactionsService {
         );
       }
 
-      await this.ensureCreditCardBelongsToUser(userId, dto.creditCardId);
+      await this.ensureActiveCreditCardBelongsToUser(userId, dto.creditCardId);
       creditCardId = dto.creditCardId;
       invoiceStartMonth = dto.invoiceStartMonth;
       invoiceStartYear = dto.invoiceStartYear;
@@ -250,6 +255,9 @@ export class TransactionsService {
         : existingTransaction.amount;
     const paymentMethod =
       dto.paymentMethod ?? existingTransaction.paymentMethod;
+    const transactionType =
+      dto.transactionType ?? existingTransaction.transactionType;
+    this.ensureCreditCardIsUsedOnlyForExpenses(transactionType, paymentMethod);
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     const installmentsCount = isCreditCard
       ? (dto.installmentsCount ?? existingTransaction.installmentsCount ?? 1)
@@ -274,13 +282,6 @@ export class TransactionsService {
           'Credit card transactions require creditCardId, invoiceStartMonth and invoiceStartYear.',
         );
       }
-
-      if (
-        dto.creditCardId !== undefined ||
-        creditCardId !== existingTransaction.creditCardId
-      ) {
-        await this.ensureCreditCardBelongsToUser(userId, creditCardId);
-      }
     }
 
     const shouldRebuildInstallments = this.shouldRebuildInstallments(
@@ -294,6 +295,10 @@ export class TransactionsService {
         paymentMethod,
       },
     );
+
+    if (isCreditCard && shouldRebuildInstallments && creditCardId !== null) {
+      await this.ensureActiveCreditCardBelongsToUser(userId, creditCardId);
+    }
 
     if (
       shouldRebuildInstallments &&
@@ -316,7 +321,7 @@ export class TransactionsService {
         ...(subcategoryId !== undefined ? { subcategoryId } : {}),
         description: dto.description,
         amount,
-        transactionType: dto.transactionType,
+        transactionType,
         paymentMethod,
         purchaseDate: dto.purchaseDate,
         installmentsCount,
@@ -437,7 +442,7 @@ export class TransactionsService {
     }
   }
 
-  private async ensureCreditCardBelongsToUser(
+  private async ensureActiveCreditCardBelongsToUser(
     userId: string,
     creditCardId: string,
   ): Promise<void> {
@@ -450,6 +455,26 @@ export class TransactionsService {
 
     if (!creditCard) {
       throw new NotFoundException('Credit card not found.');
+    }
+
+    if (!creditCard.isActive) {
+      throw new BadRequestException(
+        'Inactive credit cards cannot be used for new or recalculated transactions.',
+      );
+    }
+  }
+
+  private ensureCreditCardIsUsedOnlyForExpenses(
+    transactionType: TransactionType,
+    paymentMethod: PaymentMethod,
+  ): void {
+    if (
+      transactionType === TransactionType.INCOME &&
+      paymentMethod === PaymentMethod.CREDIT_CARD
+    ) {
+      throw new BadRequestException(
+        'Income transactions cannot use the credit card payment method.',
+      );
     }
   }
 

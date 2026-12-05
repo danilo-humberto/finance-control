@@ -276,7 +276,7 @@ describe('TransactionsService', () => {
 
   it('creates installments for credit-card transactions and adjusts rounding in the last installment', async () => {
     prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
-    prismaService.creditCard.findFirst.mockResolvedValue({ id: creditCardId });
+    prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
     prismaService.transaction.create.mockResolvedValue(
       transactionWithRelations,
     );
@@ -387,6 +387,74 @@ describe('TransactionsService', () => {
         purchaseDate,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prismaService.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects income transactions paid by credit card before persistence', async () => {
+    await expect(
+      service.create(userId, {
+        creditCardId,
+        categoryId,
+        description: 'Receita invalida',
+        amount: 100,
+        transactionType: TransactionType.INCOME,
+        paymentMethod: PaymentMethod.CREDIT_CARD,
+        purchaseDate,
+        invoiceStartMonth: 11,
+        invoiceStartYear: 2026,
+      }),
+    ).rejects.toThrow(
+      'Income transactions cannot use the credit card payment method.',
+    );
+
+    expect(prismaService.category.findFirst).not.toHaveBeenCalled();
+    expect(prismaService.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps not found behavior for credit cards not owned by the user', async () => {
+    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.creditCard.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.create(userId, {
+        creditCardId,
+        categoryId,
+        description: transaction.description,
+        amount: 100,
+        transactionType: TransactionType.EXPENSE,
+        paymentMethod: PaymentMethod.CREDIT_CARD,
+        purchaseDate,
+        invoiceStartMonth: 11,
+        invoiceStartYear: 2026,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prismaService.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects creation with an inactive credit card', async () => {
+    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.creditCard.findFirst.mockResolvedValue({
+      ...creditCard,
+      isActive: false,
+    });
+
+    await expect(
+      service.create(userId, {
+        creditCardId,
+        categoryId,
+        description: transaction.description,
+        amount: 100,
+        transactionType: TransactionType.EXPENSE,
+        paymentMethod: PaymentMethod.CREDIT_CARD,
+        purchaseDate,
+        invoiceStartMonth: 11,
+        invoiceStartYear: 2026,
+      }),
+    ).rejects.toThrow(
+      'Inactive credit cards cannot be used for new or recalculated transactions.',
+    );
 
     expect(prismaService.transaction.create).not.toHaveBeenCalled();
   });
@@ -576,6 +644,133 @@ describe('TransactionsService', () => {
     expect(updateArgs.data.installments).toBeUndefined();
   });
 
+  it('rejects changing only the type when the effective transaction is income paid by credit card', async () => {
+    prismaService.transaction.findFirst.mockResolvedValue(
+      transactionWithRelations,
+    );
+
+    await expect(
+      service.update(userId, transactionId, {
+        transactionType: TransactionType.INCOME,
+      }),
+    ).rejects.toThrow(
+      'Income transactions cannot use the credit card payment method.',
+    );
+
+    expect(prismaService.creditCard.findFirst).not.toHaveBeenCalled();
+    expect(prismaService.transaction.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects changing only the payment method when the effective income would use credit card', async () => {
+    prismaService.transaction.findFirst.mockResolvedValue({
+      ...transactionWithRelations,
+      creditCardId: null,
+      creditCard: null,
+      transactionType: TransactionType.INCOME,
+      paymentMethod: PaymentMethod.DEBIT,
+      installmentsCount: 1,
+      invoiceStartMonth: null,
+      invoiceStartYear: null,
+      installments: [],
+    });
+
+    await expect(
+      service.update(userId, transactionId, {
+        paymentMethod: PaymentMethod.CREDIT_CARD,
+      }),
+    ).rejects.toThrow(
+      'Income transactions cannot use the credit card payment method.',
+    );
+
+    expect(prismaService.creditCard.findFirst).not.toHaveBeenCalled();
+    expect(prismaService.transaction.update).not.toHaveBeenCalled();
+  });
+
+  it('allows textual and category edits on historical purchases with an inactive card', async () => {
+    const transactionWithInactiveCard = {
+      ...transactionWithRelations,
+      creditCard: {
+        ...creditCard,
+        isActive: false,
+      },
+    };
+
+    prismaService.transaction.findFirst.mockResolvedValue(
+      transactionWithInactiveCard,
+    );
+    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.transaction.update.mockResolvedValue({
+      ...transactionWithInactiveCard,
+      description: 'Mercado corrigido',
+      notes: 'Nota corrigida',
+    });
+
+    await expect(
+      service.update(userId, transactionId, {
+        categoryId,
+        description: 'Mercado corrigido',
+        notes: 'Nota corrigida',
+      }),
+    ).resolves.toMatchObject({
+      description: 'Mercado corrigido',
+      notes: 'Nota corrigida',
+    });
+
+    expect(prismaService.creditCard.findFirst).not.toHaveBeenCalled();
+    const updateArgs = firstMockArg<{
+      data: {
+        installments?: unknown;
+      };
+    }>(prismaService.transaction.update);
+
+    expect(updateArgs.data.installments).toBeUndefined();
+  });
+
+  it('rejects installment reconstruction when the effective credit card is inactive', async () => {
+    prismaService.transaction.findFirst.mockResolvedValue({
+      ...transactionWithRelations,
+      creditCard: {
+        ...creditCard,
+        isActive: false,
+      },
+    });
+    prismaService.creditCard.findFirst.mockResolvedValue({
+      ...creditCard,
+      isActive: false,
+    });
+
+    await expect(
+      service.update(userId, transactionId, {
+        amount: 120,
+      }),
+    ).rejects.toThrow(
+      'Inactive credit cards cannot be used for new or recalculated transactions.',
+    );
+
+    expect(prismaService.creditCard.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: creditCardId,
+        userId,
+      },
+    });
+    expect(prismaService.transaction.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects installment reconstruction when the effective credit card is not owned by the user', async () => {
+    prismaService.transaction.findFirst.mockResolvedValue(
+      transactionWithRelations,
+    );
+    prismaService.creditCard.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.update(userId, transactionId, {
+        creditCardId: '88888888-8888-4888-8888-888888888888',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prismaService.transaction.update).not.toHaveBeenCalled();
+  });
+
   it('rebuilds installments when invoice-related transaction fields change', async () => {
     const updatedTransaction = {
       ...transactionWithRelations,
@@ -607,7 +802,7 @@ describe('TransactionsService', () => {
       transactionWithRelations,
     );
     prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
-    prismaService.creditCard.findFirst.mockResolvedValue({ id: creditCardId });
+    prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
     prismaService.transaction.update.mockResolvedValue(updatedTransaction);
 
     await expect(
