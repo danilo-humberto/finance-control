@@ -46,6 +46,7 @@ describe('InvoicesService', () => {
     icon: 'utensils',
     color: '#22c55e',
     type: CategoryType.EXPENSE,
+    parentId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -69,6 +70,7 @@ describe('InvoicesService', () => {
     userId,
     creditCardId,
     categoryId,
+    subcategoryId: null,
     recurringTransactionId: null,
     description: 'Mercado',
     amount: new Prisma.Decimal(300),
