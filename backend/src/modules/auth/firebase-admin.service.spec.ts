@@ -27,4 +27,39 @@ describe('FirebaseAdminService', () => {
       ServiceUnavailableException,
     );
   });
+
+  it('ignores FIREBASE_AUTH_EMULATOR_HOST in production and still requires full credentials', async () => {
+    const env: Record<string, string> = {
+      NODE_ENV: 'production',
+      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+      FIREBASE_PROJECT_ID: 'demo-finance-control',
+    };
+    const configService = {
+      get: jest.fn((key: string) => env[key]),
+    };
+    const service = new FirebaseAdminService(
+      configService as unknown as ConfigService,
+    );
+
+    await expect(service.verifyIdToken('token')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('rejects emulator initialization in development when FIREBASE_PROJECT_ID is missing', async () => {
+    const env: Record<string, string> = {
+      NODE_ENV: 'development',
+      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+    };
+    const configService = {
+      get: jest.fn((key: string) => env[key]),
+    };
+    const service = new FirebaseAdminService(
+      configService as unknown as ConfigService,
+    );
+
+    await expect(service.verifyIdToken('token')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
 });

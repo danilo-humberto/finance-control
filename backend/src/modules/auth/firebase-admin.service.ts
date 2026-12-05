@@ -15,7 +15,8 @@ export class FirebaseAdminService {
   }
 
   private async getFirebaseApp(): Promise<App> {
-    const firebaseConfig = this.getFirebaseConfig();
+    const emulatorProjectId = this.getEmulatorProjectId();
+    const firebaseConfig = emulatorProjectId ? null : this.getFirebaseConfig();
     const { cert, getApp, getApps, initializeApp } = await import(
       'firebase-admin/app'
     );
@@ -24,9 +25,38 @@ export class FirebaseAdminService {
       return getApp();
     }
 
+    if (emulatorProjectId) {
+      return initializeApp({
+        projectId: emulatorProjectId,
+      });
+    }
+
     return initializeApp({
-      credential: cert(firebaseConfig),
+      credential: cert(firebaseConfig!),
     });
+  }
+
+  private getEmulatorProjectId(): string | null {
+    const nodeEnv = this.configService.get<string>('NODE_ENV');
+    const emulatorHost = this.configService
+      .get<string>('FIREBASE_AUTH_EMULATOR_HOST')
+      ?.trim();
+
+    if (nodeEnv === 'production' || !emulatorHost) {
+      return null;
+    }
+
+    const projectId = this.configService
+      .get<string>('FIREBASE_PROJECT_ID')
+      ?.trim();
+
+    if (!projectId) {
+      throw new ServiceUnavailableException(
+        'Firebase authentication service is not configured.',
+      );
+    }
+
+    return projectId;
   }
 
   private getFirebaseConfig(): {

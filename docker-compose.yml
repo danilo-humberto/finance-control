@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: finance-test-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: finance_dev
+      POSTGRES_PASSWORD: finance_dev_password
+      POSTGRES_DB: finance_control_dev
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - finance_control_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finance_dev -d finance_control_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  firebase-auth-emulator:
+    build:
+      context: ./docker/firebase-auth-emulator
+    container_name: finance-test-auth-emulator
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9099:9099"
+    volumes:
+      - finance_control_auth_emulator_data:/emulator/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9099/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: finance-test-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      firebase-auth-emulator:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      CORS_ORIGIN: http://localhost:5173
+      DATABASE_URL: postgresql://finance_dev:finance_dev_password@postgres:5432/finance_control_dev?schema=public
+      DIRECT_URL: postgresql://finance_dev:finance_dev_password@postgres:5432/finance_control_dev?schema=public
+      FIREBASE_AUTH_EMULATOR_HOST: firebase-auth-emulator:9099
+      FIREBASE_PROJECT_ID: demo-finance-control
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/prisma:/app/prisma
+      - ./backend/test:/app/test
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health > /dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: finance-test-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      firebase-auth-emulator:
+        condition: service_healthy
+    environment:
+      VITE_API_URL: http://localhost:3000
+      VITE_FIREBASE_API_KEY: demo-finance-control-api-key
+      VITE_FIREBASE_AUTH_DOMAIN: demo-finance-control.firebaseapp.com
+      VITE_FIREBASE_PROJECT_ID: demo-finance-control
+      VITE_FIREBASE_STORAGE_BUCKET: demo-finance-control.appspot.com
+      VITE_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+      VITE_FIREBASE_APP_ID: 1:000000000000:web:0000000000000000000000
+      VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
+      VITE_USE_POLLING: "true"
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/tailwind.config.cjs:/app/tailwind.config.cjs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5173/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  finance_control_pgdata:
+  finance_control_auth_emulator_data:
