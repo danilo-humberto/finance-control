@@ -323,6 +323,19 @@ Diga exatamente o que testar.
 
 ---
 
+## Regra para ambiente Docker
+
+Antes de finalizar qualquer tarefa com alteração de código ou configuração, verifique se o projeto está rodando via Docker (`docker compose ps --services --filter status=running`).
+
+Se houver containers ativos:
+
+- Reinicie automaticamente os serviços afetados (`docker compose restart backend` e/ou `docker compose restart frontend`) sempre que a alteração puder não ser capturada pelo hot-reload (recarregamento automático em desenvolvimento), como criação ou remoção de arquivos, novas rotas/DTOs/módulos no backend, alterações no schema/migrations do Prisma, variáveis de ambiente/configuração, ou após rodar um `build` local que apague a pasta `dist/`.
+- Caso `package.json`, `package-lock.json` ou algum `Dockerfile` tenha sido alterado, recrie com build (`docker compose up -d --build <servico>`).
+- Nunca execute `docker compose down -v` para não apagar os volumes do banco e do emulador de autenticação.
+- Após reiniciar, confira os logs e o estado do serviço (`docker compose logs --tail=60 <servico>` e `docker compose ps <servico>`) para garantir que subiu saudável e com as novas rotas/mudanças ativas.
+
+---
+
 ## Regra para commits
 
 Ao final de uma etapa, sugira mensagem de commit objetiva.
