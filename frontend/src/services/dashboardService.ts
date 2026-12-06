@@ -1,8 +1,10 @@
+import { api } from '@/lib/api';
 import { getCreditCards } from '@/services/creditCardsService';
 import { getInvoice } from '@/services/invoicesService';
 import { getTransactions } from '@/services/transactionsService';
 import {
   type DashboardCurrentInvoice,
+  type DashboardMonthlyCategoryExpenses,
   type DashboardRecentTransaction,
 } from '@/types/dashboard';
 import { type CreditCard } from '@/types/credit-card';
@@ -144,4 +146,32 @@ export async function getDashboardRecentTransactions() {
   });
 
   return transactions.items.map(toDashboardTransaction);
+}
+
+type ApiResponse<T> = T | { data: T };
+
+function unwrapResponseData<T>(responseData: ApiResponse<T>) {
+  if (
+    responseData &&
+    typeof responseData === 'object' &&
+    'data' in responseData
+  ) {
+    return responseData.data;
+  }
+
+  return responseData;
+}
+
+export async function getDashboardMonthlyCategoryExpenses(
+  month: number,
+  year: number,
+) {
+  const response = await api.get<ApiResponse<DashboardMonthlyCategoryExpenses>>(
+    '/transactions/monthly-expenses-by-category',
+    {
+      params: { month, year },
+    },
+  );
+
+  return unwrapResponseData(response.data);
 }

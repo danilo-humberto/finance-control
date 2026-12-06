@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { MonthlyCategoryExpensesChart } from '@/components/dashboard/MonthlyCategoryExpensesChart';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { usePreferences } from '@/hooks/usePreferences';
@@ -150,11 +151,16 @@ function formatSignedCurrency(
 }
 
 export function DashboardDesktopView({
+  currentMonthYear,
   invoices,
   invoiceError,
   invoicesLoading,
+  monthlyCategoryExpenses,
+  monthlyCategoryExpensesError,
+  monthlyCategoryExpensesLoading,
   onNewPurchase,
   onRetryInvoices,
+  onRetryMonthlyCategoryExpenses,
   onRetryTransactions,
   transactions,
   transactionsError,
@@ -257,12 +263,21 @@ export function DashboardDesktopView({
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <RecentTransactionsDesktopTable
-          error={transactionsError}
-          loading={transactionsLoading}
-          transactions={transactions}
-          onRetry={onRetryTransactions}
-        />
+        <div className="min-w-0 space-y-6">
+          <MonthlyCategoryExpensesChart
+            currentMonthYear={currentMonthYear}
+            data={monthlyCategoryExpenses}
+            error={monthlyCategoryExpensesError}
+            loading={monthlyCategoryExpensesLoading}
+            onRetry={onRetryMonthlyCategoryExpenses}
+          />
+          <RecentTransactionsDesktopTable
+            error={transactionsError}
+            loading={transactionsLoading}
+            transactions={transactions}
+            onRetry={onRetryTransactions}
+          />
+        </div>
         <DashboardInvoicesPanel
           error={invoiceError}
           invoices={invoices}
@@ -490,7 +505,7 @@ function DashboardInvoicesPanel({
 }: DashboardInvoicesPanelProps) {
   return (
     <aside
-      className="rounded-2xl border border-app-border bg-app-surface/75 p-4 shadow-lg shadow-black/15"
+      className="self-start rounded-2xl border border-app-border bg-app-surface/75 p-4 shadow-lg shadow-black/15"
       aria-labelledby="dashboard-desktop-invoices-title"
     >
       <div className="flex items-center justify-between gap-3">

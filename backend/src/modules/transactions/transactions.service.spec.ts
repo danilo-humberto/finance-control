@@ -64,6 +64,9 @@ describe('TransactionsService', () => {
     creditCard: {
       findFirst: jest.Mock;
     };
+    installment: {
+      findMany: jest.Mock;
+    };
     transaction: {
       count: jest.Mock;
       create: jest.Mock;
@@ -198,6 +201,9 @@ describe('TransactionsService', () => {
       },
       creditCard: {
         findFirst: jest.fn(),
+      },
+      installment: {
+        findMany: jest.fn(),
       },
       transaction: {
         count: jest.fn(),
@@ -863,6 +869,279 @@ describe('TransactionsService', () => {
       where: {
         id: transactionId,
       },
+    });
+  });
+
+  describe('getMonthlyExpensesByCategory', () => {
+    it('aggregates non-credit-card expenses and credit card installments for the requested month', async () => {
+      const foodCategoryId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+      const marketSubcategoryId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+      const deliverySubcategoryId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      const transportCategoryId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+      prismaService.transaction.findMany.mockResolvedValue([
+        {
+          amount: new Prisma.Decimal('150.25'),
+          category: {
+            id: foodCategoryId,
+            name: 'Alimentação',
+            color: '#22c55e',
+            icon: 'utensils',
+          },
+          subcategory: {
+            id: marketSubcategoryId,
+            name: 'Mercado',
+            color: '#16a34a',
+            icon: 'shopping-cart',
+          },
+        },
+        {
+          amount: new Prisma.Decimal('49.75'),
+          category: {
+            id: foodCategoryId,
+            name: 'Alimentação',
+            color: '#22c55e',
+            icon: 'utensils',
+          },
+          subcategory: null,
+        },
+      ]);
+
+      prismaService.installment.findMany.mockResolvedValue([
+        {
+          amount: new Prisma.Decimal('100.00'),
+          transaction: {
+            category: {
+              id: foodCategoryId,
+              name: 'Alimentação',
+              color: '#22c55e',
+              icon: 'utensils',
+            },
+            subcategory: {
+              id: deliverySubcategoryId,
+              name: 'Delivery',
+              color: '#84cc16',
+              icon: 'bike',
+            },
+          },
+        },
+        {
+          amount: new Prisma.Decimal('100.00'),
+          transaction: {
+            category: {
+              id: transportCategoryId,
+              name: 'Transporte',
+              color: '#3b82f6',
+              icon: 'car',
+            },
+            subcategory: null,
+          },
+        },
+      ]);
+
+      const result = await service.getMonthlyExpensesByCategory(userId, {
+        month: 12,
+        year: 2026,
+      });
+
+      expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          transactionType: TransactionType.EXPENSE,
+          paymentMethod: {
+            not: PaymentMethod.CREDIT_CARD,
+          },
+          purchaseDate: {
+            gte: new Date(Date.UTC(2026, 11, 1)),
+            lt: new Date(Date.UTC(2026, 12, 1)),
+          },
+        },
+        select: {
+          amount: true,
+          category: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              icon: true,
+            },
+          },
+          subcategory: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              icon: true,
+            },
+          },
+        },
+      });
+
+      expect(prismaService.installment.findMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          invoiceMonth: 12,
+          invoiceYear: 2026,
+          status: {
+            not: InstallmentStatus.CANCELED,
+          },
+          transaction: {
+            userId,
+            transactionType: TransactionType.EXPENSE,
+            paymentMethod: PaymentMethod.CREDIT_CARD,
+          },
+        },
+        select: {
+          amount: true,
+          transaction: {
+            select: {
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                  icon: true,
+                },
+              },
+              subcategory: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                  icon: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual({
+        month: 12,
+        year: 2026,
+        total: 400,
+        categories: [
+          {
+            id: foodCategoryId,
+            name: 'Alimentação',
+            color: '#22c55e',
+            icon: 'utensils',
+            amount: 300,
+            percentage: 75,
+            subcategories: [
+              {
+                id: marketSubcategoryId,
+                name: 'Mercado',
+                color: '#16a34a',
+                icon: 'shopping-cart',
+                amount: 150.25,
+                percentageOfCategory: 50.1,
+                percentageOfMonth: 37.6,
+                categoryId: foodCategoryId,
+                categoryName: 'Alimentação',
+              },
+              {
+                id: deliverySubcategoryId,
+                name: 'Delivery',
+                color: '#84cc16',
+                icon: 'bike',
+                amount: 100,
+                percentageOfCategory: 33.3,
+                percentageOfMonth: 25,
+                categoryId: foodCategoryId,
+                categoryName: 'Alimentação',
+              },
+              {
+                id: null,
+                name: 'Sem subcategoria',
+                color: null,
+                icon: null,
+                amount: 49.75,
+                percentageOfCategory: 16.6,
+                percentageOfMonth: 12.4,
+                categoryId: foodCategoryId,
+                categoryName: 'Alimentação',
+              },
+            ],
+          },
+          {
+            id: transportCategoryId,
+            name: 'Transporte',
+            color: '#3b82f6',
+            icon: 'car',
+            amount: 100,
+            percentage: 25,
+            subcategories: [
+              {
+                id: null,
+                name: 'Sem subcategoria',
+                color: null,
+                icon: null,
+                amount: 100,
+                percentageOfCategory: 100,
+                percentageOfMonth: 25,
+                categoryId: transportCategoryId,
+                categoryName: 'Transporte',
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('returns empty categories and zero total when no expenses exist in the month', async () => {
+      prismaService.transaction.findMany.mockResolvedValue([]);
+      prismaService.installment.findMany.mockResolvedValue([]);
+
+      const result = await service.getMonthlyExpensesByCategory(userId, {
+        month: 1,
+        year: 2026,
+      });
+
+      expect(result).toEqual({
+        month: 1,
+        year: 2026,
+        total: 0,
+        categories: [],
+      });
+    });
+
+    it('skips non-positive amounts and places uncategorized subcategories after named ones on ties', async () => {
+      const catId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+      const subId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+
+      prismaService.transaction.findMany.mockResolvedValue([
+        {
+          amount: new Prisma.Decimal('0'),
+          category: { id: catId, name: 'Lazer', color: null, icon: null },
+          subcategory: null,
+        },
+        {
+          amount: new Prisma.Decimal('50.00'),
+          category: { id: catId, name: 'Lazer', color: null, icon: null },
+          subcategory: null,
+        },
+      ]);
+      prismaService.installment.findMany.mockResolvedValue([
+        {
+          amount: new Prisma.Decimal('50.00'),
+          transaction: {
+            category: { id: catId, name: 'Lazer', color: null, icon: null },
+            subcategory: { id: subId, name: 'Zumba', color: null, icon: null },
+          },
+        },
+      ]);
+
+      const result = await service.getMonthlyExpensesByCategory(userId, {
+        month: 5,
+        year: 2026,
+      });
+
+      expect(result.total).toBe(100);
+      expect(result.categories[0]?.subcategories.map((s) => s.id)).toEqual([
+        subId,
+        null,
+      ]);
     });
   });
 });

@@ -16,6 +16,7 @@ import {
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
+import { QueryMonthlyExpensesByCategoryDto } from './dto/query-monthly-expenses-by-category.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 
@@ -53,6 +54,62 @@ export type PaginatedTransactionsResponse = {
     totalPages: number;
   };
 };
+
+export type MonthlySubcategoryExpenseResponse = {
+  id: string | null;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: number;
+  percentageOfCategory: number;
+  percentageOfMonth: number;
+  categoryId: string;
+  categoryName: string;
+};
+
+export type MonthlyCategoryExpenseResponse = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: number;
+  percentage: number;
+  subcategories: MonthlySubcategoryExpenseResponse[];
+};
+
+export type MonthlyExpensesByCategoryResponse = {
+  month: number;
+  year: number;
+  total: number;
+  categories: MonthlyCategoryExpenseResponse[];
+};
+
+type CategorySummaryPick = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+};
+
+type SubcategoryGroupAccumulator = {
+  id: string | null;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: Prisma.Decimal;
+};
+
+type CategoryGroupAccumulator = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: Prisma.Decimal;
+  subcategories: Map<string, SubcategoryGroupAccumulator>;
+};
+
+const NO_SUBCATEGORY_KEY = '__none__';
+const NO_SUBCATEGORY_LABEL = 'Sem subcategoria';
 
 @Injectable()
 export class TransactionsService {
@@ -197,6 +254,211 @@ export class TransactionsService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  async getMonthlyExpensesByCategory(
+    userId: string,
+    query: QueryMonthlyExpensesByCategoryDto,
+  ): Promise<MonthlyExpensesByCategoryResponse> {
+    const now = new Date();
+    const month = query.month ?? now.getUTCMonth() + 1;
+    const year = query.year ?? now.getUTCFullYear();
+    const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
+    const startOfNextMonth = new Date(Date.UTC(year, month, 1));
+
+    const [nonCardExpenses, cardInstallments] = await Promise.all([
+      this.prismaService.transaction.findMany({
+        where: {
+          userId,
+          transactionType: TransactionType.EXPENSE,
+          paymentMethod: {
+            not: PaymentMethod.CREDIT_CARD,
+          },
+          purchaseDate: {
+            gte: startOfMonth,
+            lt: startOfNextMonth,
+          },
+        },
+        select: {
+          amount: true,
+          category: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              icon: true,
+            },
+          },
+          subcategory: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              icon: true,
+            },
+          },
+        },
+      }),
+      this.prismaService.installment.findMany({
+        where: {
+          userId,
+          invoiceMonth: month,
+          invoiceYear: year,
+          status: {
+            not: InstallmentStatus.CANCELED,
+          },
+          transaction: {
+            userId,
+            transactionType: TransactionType.EXPENSE,
+            paymentMethod: PaymentMethod.CREDIT_CARD,
+          },
+        },
+        select: {
+          amount: true,
+          transaction: {
+            select: {
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                  icon: true,
+                },
+              },
+              subcategory: {
+                select: {
+                  id: true,
+                  name: true,
+                  color: true,
+                  icon: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const categoryGroups = new Map<string, CategoryGroupAccumulator>();
+    let totalDecimal = new Prisma.Decimal(0);
+
+    const accumulateExpense = (
+      amount: Prisma.Decimal,
+      category: CategorySummaryPick,
+      subcategory: CategorySummaryPick | null,
+    ) => {
+      if (amount.lte(0)) {
+        return;
+      }
+
+      totalDecimal = totalDecimal.plus(amount);
+
+      let categoryGroup = categoryGroups.get(category.id);
+      if (!categoryGroup) {
+        categoryGroup = {
+          id: category.id,
+          name: category.name,
+          color: category.color,
+          icon: category.icon,
+          amount: new Prisma.Decimal(0),
+          subcategories: new Map<string, SubcategoryGroupAccumulator>(),
+        };
+        categoryGroups.set(category.id, categoryGroup);
+      }
+
+      categoryGroup.amount = categoryGroup.amount.plus(amount);
+
+      const subcategoryKey = subcategory?.id ?? NO_SUBCATEGORY_KEY;
+      let subcategoryGroup = categoryGroup.subcategories.get(subcategoryKey);
+
+      if (!subcategoryGroup) {
+        subcategoryGroup = {
+          id: subcategory?.id ?? null,
+          name: subcategory?.name ?? NO_SUBCATEGORY_LABEL,
+          color: subcategory?.color ?? null,
+          icon: subcategory?.icon ?? null,
+          amount: new Prisma.Decimal(0),
+        };
+        categoryGroup.subcategories.set(subcategoryKey, subcategoryGroup);
+      }
+
+      subcategoryGroup.amount = subcategoryGroup.amount.plus(amount);
+    };
+
+    for (const expense of nonCardExpenses) {
+      accumulateExpense(expense.amount, expense.category, expense.subcategory);
+    }
+
+    for (const installment of cardInstallments) {
+      accumulateExpense(
+        installment.amount,
+        installment.transaction.category,
+        installment.transaction.subcategory,
+      );
+    }
+
+    const categories: MonthlyCategoryExpenseResponse[] = Array.from(
+      categoryGroups.values(),
+    )
+      .sort((left, right) => {
+        const diff = right.amount.comparedTo(left.amount);
+        return diff !== 0 ? diff : left.name.localeCompare(right.name, 'pt-BR');
+      })
+      .map((categoryGroup) => {
+        const subcategories: MonthlySubcategoryExpenseResponse[] = Array.from(
+          categoryGroup.subcategories.values(),
+        )
+          .sort((left, right) => {
+            const diff = right.amount.comparedTo(left.amount);
+            if (diff !== 0) {
+              return diff;
+            }
+            if (left.id === null && right.id !== null) {
+              return 1;
+            }
+            if (left.id !== null && right.id === null) {
+              return -1;
+            }
+            return left.name.localeCompare(right.name, 'pt-BR');
+          })
+          .map((subcategoryGroup) => ({
+            id: subcategoryGroup.id,
+            name: subcategoryGroup.name,
+            color: subcategoryGroup.color,
+            icon: subcategoryGroup.icon,
+            amount: this.decimalToRoundedNumber(subcategoryGroup.amount),
+            percentageOfCategory: this.calculatePercentage(
+              subcategoryGroup.amount,
+              categoryGroup.amount,
+            ),
+            percentageOfMonth: this.calculatePercentage(
+              subcategoryGroup.amount,
+              totalDecimal,
+            ),
+            categoryId: categoryGroup.id,
+            categoryName: categoryGroup.name,
+          }));
+
+        return {
+          id: categoryGroup.id,
+          name: categoryGroup.name,
+          color: categoryGroup.color,
+          icon: categoryGroup.icon,
+          amount: this.decimalToRoundedNumber(categoryGroup.amount),
+          percentage: this.calculatePercentage(
+            categoryGroup.amount,
+            totalDecimal,
+          ),
+          subcategories,
+        };
+      });
+
+    return {
+      month,
+      year,
+      total: this.decimalToRoundedNumber(totalDecimal),
+      categories,
     };
   }
 
@@ -646,5 +908,24 @@ export class TransactionsService {
 
   private decimalToNumber(value: Prisma.Decimal): number {
     return value.toNumber();
+  }
+
+  private decimalToRoundedNumber(value: Prisma.Decimal): number {
+    return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+  }
+
+  private calculatePercentage(
+    part: Prisma.Decimal,
+    whole: Prisma.Decimal,
+  ): number {
+    if (whole.lte(0)) {
+      return 0;
+    }
+
+    return part
+      .div(whole)
+      .mul(100)
+      .toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP)
+      .toNumber();
   }
 }

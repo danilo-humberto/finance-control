@@ -21,6 +21,12 @@ export const queryKeys = {
   dashboard: {
     all: ['dashboard'] as const,
     invoices: () => [...queryKeys.dashboard.all, 'invoices'] as const,
+    monthlyCategoryExpenses: (month: number, year: number) =>
+      [
+        ...queryKeys.dashboard.all,
+        'monthlyCategoryExpenses',
+        { month, year },
+      ] as const,
     recentTransactions: () =>
       [...queryKeys.dashboard.all, 'recentTransactions'] as const,
   },

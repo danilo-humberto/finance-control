@@ -1,11 +1,14 @@
 import { isAxiosError } from 'axios';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import {
   useDashboardInvoicesQuery,
+  useDashboardMonthlyCategoryExpensesQuery,
   useDashboardRecentTransactionsQuery,
 } from '@/hooks/useDashboardQuery';
+import { getCurrentMonthYear } from '@/utils/invoiceCycle';
 
 function getApiErrorMessage(error: unknown) {
   if (isAxiosError(error)) {
@@ -35,11 +38,24 @@ function getApiErrorMessage(error: unknown) {
   return 'Não foi possível concluir a ação. Tente novamente em instantes.';
 }
 
-export function useDashboardPageData() {
+type UseDashboardPageDataOptions = {
+  enableCategoryExpenses?: boolean;
+};
+
+export function useDashboardPageData(
+  options: UseDashboardPageDataOptions = {},
+) {
+  const { enableCategoryExpenses = false } = options;
   const navigate = useNavigate();
   const { user } = useAuth();
+  const currentMonthYear = useMemo(() => getCurrentMonthYear(), []);
   const invoicesQuery = useDashboardInvoicesQuery();
   const recentTransactionsQuery = useDashboardRecentTransactionsQuery();
+  const monthlyCategoryExpensesQuery = useDashboardMonthlyCategoryExpensesQuery(
+    currentMonthYear.month,
+    currentMonthYear.year,
+    enableCategoryExpenses,
+  );
 
   const invoices = invoicesQuery.data ?? [];
   const transactions = recentTransactionsQuery.data ?? [];
@@ -49,14 +65,24 @@ export function useDashboardPageData() {
   const transactionsError = recentTransactionsQuery.isError
     ? getApiErrorMessage(recentTransactionsQuery.error)
     : null;
+  const monthlyCategoryExpensesError = monthlyCategoryExpensesQuery.isError
+    ? getApiErrorMessage(monthlyCategoryExpensesQuery.error)
+    : null;
 
   return {
+    currentMonthYear,
     invoices,
     invoiceError,
     invoicesLoading: invoicesQuery.isPending,
+    monthlyCategoryExpenses: monthlyCategoryExpensesQuery.data ?? null,
+    monthlyCategoryExpensesError,
+    monthlyCategoryExpensesLoading:
+      enableCategoryExpenses && monthlyCategoryExpensesQuery.isPending,
     onAddCard: () => navigate('/credit-cards'),
     onNewPurchase: () => navigate('/transactions/new'),
     onRetryInvoices: () => void invoicesQuery.refetch(),
+    onRetryMonthlyCategoryExpenses: () =>
+      void monthlyCategoryExpensesQuery.refetch(),
     onRetryTransactions: () => void recentTransactionsQuery.refetch(),
     photoUrl: user?.photoURL,
     transactions,

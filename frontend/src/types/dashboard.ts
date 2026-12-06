@@ -31,3 +31,32 @@ export type DashboardRecentTransaction = {
   transactionType: TransactionType;
   paymentMethod: PaymentMethod;
 };
+
+export type DashboardMonthlySubcategoryExpense = {
+  id: string | null;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: number;
+  percentageOfCategory: number;
+  percentageOfMonth: number;
+  categoryId: string;
+  categoryName: string;
+};
+
+export type DashboardMonthlyCategoryExpense = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  amount: number;
+  percentage: number;
+  subcategories: DashboardMonthlySubcategoryExpense[];
+};
+
+export type DashboardMonthlyCategoryExpenses = {
+  month: number;
+  year: number;
+  total: number;
+  categories: DashboardMonthlyCategoryExpense[];
+};

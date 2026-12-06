@@ -15,9 +15,11 @@ import type { User } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { FirebaseAuthGuard } from '../auth/guards/firebase-auth.guard';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
+import { QueryMonthlyExpensesByCategoryDto } from './dto/query-monthly-expenses-by-category.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import {
+  MonthlyExpensesByCategoryResponse,
   PaginatedTransactionsResponse,
   TransactionResponse,
   TransactionsService,
@@ -42,6 +44,14 @@ export class TransactionsController {
     @Query() query: QueryTransactionsDto,
   ): Promise<PaginatedTransactionsResponse> {
     return this.transactionsService.findAll(user.id, query);
+  }
+
+  @Get('monthly-expenses-by-category')
+  getMonthlyExpensesByCategory(
+    @CurrentUser() user: User,
+    @Query() query: QueryMonthlyExpensesByCategoryDto,
+  ): Promise<MonthlyExpensesByCategoryResponse> {
+    return this.transactionsService.getMonthlyExpensesByCategory(user.id, query);
   }
 
   @Get(':id')
