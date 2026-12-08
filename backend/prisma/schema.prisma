@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum CategoryType {
@@ -95,7 +96,6 @@ model Category {
   recurringTransactions            RecurringTransaction[] @relation("CategoryRecurringTransactions")
   subcategoryRecurringTransactions RecurringTransaction[] @relation("SubcategoryRecurringTransactions")
 
-  @@index([userId])
   @@index([userId, type])
   @@index([parentId])
   @@map("categories")
@@ -120,12 +120,11 @@ model RecurringTransaction {
   createdAt       DateTime        @default(now()) @map("created_at")
   updatedAt       DateTime        @updatedAt @map("updated_at")
   user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creditCard      CreditCard?     @relation(fields: [creditCardId], references: [id], onDelete: SetNull)
+  creditCard      CreditCard?     @relation(fields: [creditCardId], references: [id], onDelete: Restrict)
   category        Category        @relation("CategoryRecurringTransactions", fields: [categoryId], references: [id], onDelete: Restrict)
-  subcategory     Category?       @relation("SubcategoryRecurringTransactions", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  subcategory     Category?       @relation("SubcategoryRecurringTransactions", fields: [subcategoryId], references: [id], onDelete: Restrict)
   transactions    Transaction[]
 
-  @@index([userId])
   @@index([creditCardId])
   @@index([categoryId])
   @@index([subcategoryId])
@@ -152,19 +151,18 @@ model Transaction {
   createdAt              DateTime              @default(now()) @map("created_at")
   updatedAt              DateTime              @updatedAt @map("updated_at")
   user                   User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creditCard             CreditCard?           @relation(fields: [creditCardId], references: [id], onDelete: SetNull)
+  creditCard             CreditCard?           @relation(fields: [creditCardId], references: [id], onDelete: Restrict)
   category               Category              @relation("CategoryTransactions", fields: [categoryId], references: [id], onDelete: Restrict)
-  subcategory            Category?             @relation("SubcategoryTransactions", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  subcategory            Category?             @relation("SubcategoryTransactions", fields: [subcategoryId], references: [id], onDelete: Restrict)
   recurringTransaction   RecurringTransaction? @relation(fields: [recurringTransactionId], references: [id], onDelete: SetNull)
   installments           Installment[]
 
   @@unique([recurringTransactionId, invoiceStartYear, invoiceStartMonth])
-  @@index([userId])
   @@index([creditCardId])
   @@index([categoryId])
   @@index([subcategoryId])
-  @@index([recurringTransactionId])
   @@index([userId, purchaseDate])
+  @@index([userId, transactionType, paymentMethod, purchaseDate])
   @@map("transactions")
 }
 
@@ -183,11 +181,11 @@ model Installment {
   updatedAt         DateTime          @updatedAt @map("updated_at")
   transaction       Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creditCard        CreditCard?       @relation(fields: [creditCardId], references: [id], onDelete: SetNull)
+  creditCard        CreditCard?       @relation(fields: [creditCardId], references: [id], onDelete: Restrict)
 
-  @@index([transactionId])
-  @@index([userId])
+  @@unique([transactionId, installmentNumber])
   @@index([creditCardId])
-  @@index([userId, invoiceYear, invoiceMonth])
+  @@index([userId, invoiceYear, invoiceMonth, status])
+  @@index([userId, creditCardId, invoiceYear, invoiceMonth, status])
   @@map("installments")
 }
