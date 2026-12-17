@@ -168,7 +168,7 @@ export function MonthlyCategoryExpensesChart({
       className="rounded-2xl border border-app-border bg-app-surface/75 p-4 shadow-lg shadow-black/15"
       aria-labelledby="dashboard-desktop-category-chart-title"
     >
-      <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-start 2xl:justify-between">
+      <div className="flex flex-col gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {chartState.selectedCategory ? (
@@ -202,13 +202,16 @@ export function MonthlyCategoryExpensesChart({
         </div>
 
         {!loading && !error && hasExpenses ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-48">
+          <div className="flex w-full items-center gap-2">
+            <div className="min-w-0 flex-1">
               <Select
                 value={chartState.effectiveCategoryId}
                 onValueChange={handleCategoryChange}
               >
-                <SelectTrigger aria-label="Filtrar gráfico por categoria">
+                <SelectTrigger
+                  aria-label="Filtrar gráfico por categoria"
+                  className="[&>span]:truncate"
+                >
                   <SelectValue placeholder="Categoria" />
                 </SelectTrigger>
                 <SelectContent>
@@ -225,12 +228,15 @@ export function MonthlyCategoryExpensesChart({
               </Select>
             </div>
 
-            <div className="w-56">
+            <div className="min-w-0 flex-1">
               <Select
                 value={chartState.effectiveSubcategoryFilter}
                 onValueChange={setSelectedSubcategoryFilter}
               >
-                <SelectTrigger aria-label="Filtrar gráfico por subcategoria">
+                <SelectTrigger
+                  aria-label="Filtrar gráfico por subcategoria"
+                  className="[&>span]:truncate"
+                >
                   <SelectValue placeholder="Subcategoria" />
                 </SelectTrigger>
                 <SelectContent>
@@ -273,7 +279,7 @@ export function MonthlyCategoryExpensesChart({
                 size="sm"
                 onClick={handleResetFilters}
                 leftIcon={<RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />}
-                className="h-10 rounded-xl border border-app-border/70 px-3 text-xs"
+                className="h-10 shrink-0 rounded-xl border border-app-border/70 px-3 text-xs"
               >
                 Limpar
               </Button>
