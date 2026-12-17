@@ -1,10 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
-  CategoryType,
   InstallmentStatus,
   PaymentMethod,
   Prisma,
@@ -15,6 +15,15 @@ import {
   type Transaction,
 } from '@prisma/client';
 
+import {
+  addMonths,
+  calculateInvoiceCycle,
+  clampDayToMonth,
+  compareMonthYear,
+  getBusinessDateParts,
+  getCurrentCycleMonthYear,
+  type MonthYear,
+} from '../../common/date/business-date.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto';
 import { DeleteRecurringTransactionDto } from './dto/delete-recurring-transaction.dto';
@@ -44,6 +53,11 @@ export type RecurringTransactionResponse = Omit<
   creditCard: CreditCardResponse | null;
 };
 
+type PrismaClientLike = Prisma.TransactionClient | PrismaService;
+
+const DEFAULT_MATERIALIZATION_MONTHS = 12;
+const MAX_LAZY_MATERIALIZATION_MONTHS_AHEAD = 60;
+
 @Injectable()
 export class RecurringTransactionsService {
   private readonly recurringInclude = {
@@ -58,7 +72,17 @@ export class RecurringTransactionsService {
     userId: string,
     dto: CreateRecurringTransactionDto,
   ): Promise<RecurringTransactionResponse> {
-    await this.ensureCategoryBelongsToUser(userId, dto.categoryId);
+    const transactionType = dto.transactionType ?? TransactionType.EXPENSE;
+    const paymentMethod = dto.paymentMethod ?? PaymentMethod.CREDIT_CARD;
+    const endDate = dto.endDate ?? null;
+
+    this.ensureCreditCardIsUsedOnlyForExpenses(transactionType, paymentMethod);
+    this.ensureDateRangeIsValid(dto.startDate, endDate);
+    await this.ensureCategoryMatchesTransaction(
+      userId,
+      dto.categoryId,
+      transactionType,
+    );
 
     if (dto.subcategoryId) {
       await this.ensureSubcategoryBelongsToCategory(
@@ -69,7 +93,7 @@ export class RecurringTransactionsService {
     }
 
     const amount = this.toMoneyDecimal(dto.amount);
-    const isCreditCard = dto.paymentMethod === PaymentMethod.CREDIT_CARD;
+    const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     let creditCardId: string | null = null;
     let creditCard: CreditCard | null = null;
 
@@ -79,32 +103,62 @@ export class RecurringTransactionsService {
           'Credit card recurring transactions require creditCardId.',
         );
       }
-      creditCard = await this.ensureCreditCardBelongsToUser(
+      creditCard = await this.ensureActiveCreditCardBelongsToUser(
         userId,
         dto.creditCardId,
       );
       creditCardId = creditCard.id;
     }
 
-    const recurring = await this.prismaService.recurringTransaction.create({
-      data: {
-        userId,
-        creditCardId,
-        categoryId: dto.categoryId,
-        subcategoryId: dto.subcategoryId ?? null,
-        description: dto.description,
-        amount,
-        transactionType: dto.transactionType ?? TransactionType.EXPENSE,
-        paymentMethod: dto.paymentMethod ?? PaymentMethod.CREDIT_CARD,
-        billingDay: dto.billingDay,
-        startDate: dto.startDate,
-        endDate: dto.endDate ?? null,
-        notes: dto.notes ?? null,
-      },
-      include: this.recurringInclude,
-    });
+    const recurring = await this.prismaService.$transaction(async (tx) => {
+      const created = await tx.recurringTransaction.create({
+        data: {
+          userId,
+          creditCardId,
+          categoryId: dto.categoryId,
+          subcategoryId: dto.subcategoryId ?? null,
+          description: dto.description,
+          amount,
+          transactionType,
+          paymentMethod,
+          billingDay: dto.billingDay,
+          startDate: dto.startDate,
+          endDate,
+          notes: dto.notes ?? null,
+        },
+        include: this.recurringInclude,
+      });
 
-    await this.materializeOccurrences(recurring, creditCard, 12);
+      const firstPurchaseMonth = created.startDate.getUTCMonth() + 1;
+      const firstPurchaseYear = created.startDate.getUTCFullYear();
+      const firstPurchaseDate = new Date(
+        Date.UTC(
+          firstPurchaseYear,
+          firstPurchaseMonth - 1,
+          clampDayToMonth(
+            created.billingDay,
+            firstPurchaseMonth,
+            firstPurchaseYear,
+          ),
+        ),
+      );
+      const firstCycle: MonthYear =
+        isCreditCard && creditCard
+          ? calculateInvoiceCycle(
+              firstPurchaseDate,
+              creditCard.closingDay,
+              creditCard.dueDay,
+            )
+          : { year: firstPurchaseYear, month: firstPurchaseMonth };
+      const targetEnd = addMonths(
+        firstCycle,
+        DEFAULT_MATERIALIZATION_MONTHS - 1,
+      );
+
+      await this.materializeOccurrences(tx, created, creditCard, targetEnd);
+
+      return created;
+    });
 
     return this.mapRecurringTransaction(recurring);
   }
@@ -161,11 +215,21 @@ export class RecurringTransactionsService {
       throw new NotFoundException('Recurring transaction not found.');
     }
 
-    if (dto.categoryId) {
-      await this.ensureCategoryBelongsToUser(userId, dto.categoryId);
-    }
+    const transactionType = dto.transactionType ?? existing.transactionType;
+    const paymentMethod = dto.paymentMethod ?? existing.paymentMethod;
+    const startDate = dto.startDate ?? existing.startDate;
+    const endDate = dto.endDate !== undefined ? dto.endDate : existing.endDate;
+
+    this.ensureCreditCardIsUsedOnlyForExpenses(transactionType, paymentMethod);
+    this.ensureDateRangeIsValid(startDate, endDate);
 
     const effectiveCategoryId = dto.categoryId ?? existing.categoryId;
+    await this.ensureCategoryMatchesTransaction(
+      userId,
+      effectiveCategoryId,
+      transactionType,
+    );
+
     let subcategoryId: string | null | undefined = undefined;
 
     if (dto.subcategoryId !== undefined) {
@@ -189,46 +253,244 @@ export class RecurringTransactionsService {
     }
 
     const amount =
-      dto.amount !== undefined ? this.toMoneyDecimal(dto.amount) : existing.amount;
-    const paymentMethod = dto.paymentMethod ?? existing.paymentMethod;
+      dto.amount !== undefined
+        ? this.toMoneyDecimal(dto.amount)
+        : existing.amount;
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
-    let creditCardId = existing.creditCardId;
+    let creditCardId: string | null = null;
+    let creditCard: CreditCard | null = null;
 
-    if (isCreditCard && dto.creditCardId !== undefined) {
-      if (!dto.creditCardId) {
+    if (isCreditCard) {
+      const resolvedCardId =
+        dto.creditCardId !== undefined
+          ? dto.creditCardId
+          : existing.creditCardId;
+
+      if (!resolvedCardId) {
         throw new BadRequestException(
           'Credit card recurring transactions require creditCardId.',
         );
       }
-      await this.ensureCreditCardBelongsToUser(userId, dto.creditCardId);
-      creditCardId = dto.creditCardId;
+
+      const shouldValidateActiveCard =
+        dto.creditCardId !== undefined ||
+        existing.paymentMethod !== PaymentMethod.CREDIT_CARD ||
+        (dto.isActive === true && !existing.isActive);
+
+      if (shouldValidateActiveCard) {
+        creditCard = await this.ensureActiveCreditCardBelongsToUser(
+          userId,
+          resolvedCardId,
+        );
+      } else {
+        creditCard = await this.ensureCreditCardBelongsToUser(
+          userId,
+          resolvedCardId,
+        );
+      }
+
+      creditCardId = creditCard.id;
     }
 
-    const updated = await this.prismaService.recurringTransaction.update({
-      where: { id },
-      data: {
-        creditCardId,
-        categoryId: dto.categoryId ?? existing.categoryId,
-        ...(subcategoryId !== undefined ? { subcategoryId } : {}),
-        description: dto.description ?? existing.description,
-        amount,
-        transactionType: dto.transactionType ?? existing.transactionType,
-        paymentMethod,
-        billingDay: dto.billingDay ?? existing.billingDay,
-        startDate: dto.startDate ?? existing.startDate,
-        endDate: dto.endDate !== undefined ? dto.endDate : existing.endDate,
-        isActive: dto.isActive !== undefined ? dto.isActive : existing.isActive,
-        notes: dto.notes !== undefined ? dto.notes : existing.notes,
-      },
-      include: this.recurringInclude,
-    });
+    const nextIsActive =
+      dto.isActive !== undefined ? dto.isActive : existing.isActive;
+    const nextCanceledAt =
+      nextIsActive === false
+        ? (existing.canceledAt ?? new Date())
+        : nextIsActive === true
+          ? null
+          : existing.canceledAt;
 
-    // Propagate updates to future open transactions (congelando meses passados)
-    await this.propagateUpdatesToOpenTransactions(existing, {
-      amount: dto.amount !== undefined ? amount : undefined,
-      description: dto.description,
-      categoryId: dto.categoryId,
-      subcategoryId,
+    const structuralChange =
+      dto.billingDay !== undefined && dto.billingDay !== existing.billingDay ||
+      paymentMethod !== existing.paymentMethod ||
+      creditCardId !== existing.creditCardId ||
+      (dto.startDate !== undefined &&
+        dto.startDate.getTime() !== existing.startDate.getTime()) ||
+      (dto.endDate !== undefined &&
+        (dto.endDate?.getTime() ?? null) !==
+          (existing.endDate?.getTime() ?? null));
+
+    const updated = await this.prismaService.$transaction(async (tx) => {
+      const saved = await tx.recurringTransaction.update({
+        where: { id },
+        data: {
+          creditCardId,
+          categoryId: effectiveCategoryId,
+          ...(subcategoryId !== undefined ? { subcategoryId } : {}),
+          description: dto.description ?? existing.description,
+          amount,
+          transactionType,
+          paymentMethod,
+          billingDay: dto.billingDay ?? existing.billingDay,
+          startDate,
+          endDate,
+          isActive: nextIsActive,
+          canceledAt: nextCanceledAt,
+          notes: dto.notes !== undefined ? dto.notes : existing.notes,
+        },
+        include: this.recurringInclude,
+      });
+
+      const referenceCard = saved.creditCard ?? existing.creditCard;
+      const currentCycle = getCurrentCycleMonthYear(referenceCard);
+
+      const relatedTransactions = await tx.transaction.findMany({
+        where: {
+          recurringTransactionId: id,
+        },
+        include: {
+          installments: true,
+        },
+      });
+
+      const editableFutureIds: string[] = [];
+      let latestMaterializedCycle: MonthYear | null = null;
+
+      for (const transaction of relatedTransactions) {
+        const txMonth = transaction.invoiceStartMonth;
+        const txYear = transaction.invoiceStartYear;
+
+        if (!txMonth || !txYear) {
+          continue;
+        }
+
+        const txCycle: MonthYear = { month: txMonth, year: txYear };
+        if (
+          !latestMaterializedCycle ||
+          compareMonthYear(txCycle, latestMaterializedCycle) > 0
+        ) {
+          latestMaterializedCycle = txCycle;
+        }
+
+        const isPast = compareMonthYear(txCycle, currentCycle) < 0;
+        if (isPast) {
+          // Blindagem temporal: nunca alterar meses anteriores
+          continue;
+        }
+
+        const allOpen = transaction.installments.every(
+          (inst) => inst.status === InstallmentStatus.OPEN,
+        );
+        if (!allOpen) {
+          continue;
+        }
+
+        editableFutureIds.push(transaction.id);
+      }
+
+      if (!saved.isActive) {
+        if (editableFutureIds.length > 0) {
+          await tx.transaction.deleteMany({
+            where: {
+              id: {
+                in: editableFutureIds,
+              },
+            },
+          });
+        }
+        return saved;
+      }
+
+      if (structuralChange) {
+        if (editableFutureIds.length > 0) {
+          await tx.transaction.deleteMany({
+            where: {
+              id: {
+                in: editableFutureIds,
+              },
+            },
+          });
+        }
+
+        const defaultTargetEnd = addMonths(
+          currentCycle,
+          DEFAULT_MATERIALIZATION_MONTHS - 1,
+        );
+        const targetEnd =
+          latestMaterializedCycle &&
+          compareMonthYear(latestMaterializedCycle, defaultTargetEnd) > 0
+            ? latestMaterializedCycle
+            : defaultTargetEnd;
+
+        await this.materializeOccurrences(
+          tx,
+          saved,
+          creditCard,
+          targetEnd,
+          currentCycle,
+        );
+      } else {
+        if (editableFutureIds.length > 0) {
+          const updateData: Prisma.TransactionUpdateManyMutationInput = {};
+
+          if (dto.description !== undefined) {
+            updateData.description = saved.description;
+          }
+          if (dto.amount !== undefined) {
+            updateData.amount = saved.amount;
+          }
+          if (dto.notes !== undefined) {
+            updateData.notes = saved.notes;
+          }
+          if (dto.transactionType !== undefined) {
+            updateData.transactionType = saved.transactionType;
+          }
+
+          const hasCategoryUpdate =
+            dto.categoryId !== undefined || subcategoryId !== undefined;
+
+          if (Object.keys(updateData).length > 0 || hasCategoryUpdate) {
+            await tx.transaction.updateMany({
+              where: {
+                id: {
+                  in: editableFutureIds,
+                },
+              },
+              data: {
+                ...updateData,
+                ...(dto.categoryId !== undefined
+                  ? { categoryId: saved.categoryId }
+                  : {}),
+                ...(subcategoryId !== undefined
+                  ? { subcategoryId: saved.subcategoryId }
+                  : {}),
+              },
+            });
+          }
+
+          if (dto.amount !== undefined) {
+            await tx.installment.updateMany({
+              where: {
+                transactionId: {
+                  in: editableFutureIds,
+                },
+                status: InstallmentStatus.OPEN,
+              },
+              data: {
+                amount: saved.amount,
+              },
+            });
+          }
+        }
+
+        // Se foi reativada (false -> true), garante materialização da janela futura
+        if (!existing.isActive && saved.isActive) {
+          const targetEnd = addMonths(
+            currentCycle,
+            DEFAULT_MATERIALIZATION_MONTHS - 1,
+          );
+          await this.materializeOccurrences(
+            tx,
+            saved,
+            creditCard,
+            targetEnd,
+            currentCycle,
+          );
+        }
+      }
+
+      return saved;
     });
 
     return this.mapRecurringTransaction(updated);
@@ -239,338 +501,372 @@ export class RecurringTransactionsService {
     id: string,
     query: DeleteRecurringTransactionDto,
   ): Promise<RecurringTransactionResponse> {
-    const recurring = await this.findOwnedRecurringTransaction(userId, id);
-
-    if (!recurring) {
-      throw new NotFoundException('Recurring transaction not found.');
-    }
-
     const includeCurrentMonth =
       query.includeCurrentMonth === true ||
       query.includeCurrentMonth === 'true' ||
       query.includeCurrentMonth === '1';
 
-    const currentMonthYear = this.getCurrentCycleMonthYear(
-      recurring.creditCard,
-      new Date(),
-    );
-
-    const relatedTransactions = await this.prismaService.transaction.findMany({
-      where: {
-        recurringTransactionId: id,
-      },
-      include: {
-        installments: true,
-      },
-    });
-
-    const idsToDelete: string[] = [];
-
-    for (const transaction of relatedTransactions) {
-      const txMonth = transaction.invoiceStartMonth;
-      const txYear = transaction.invoiceStartYear;
-
-      if (!txMonth || !txYear) {
-        continue;
-      }
-
-      const isPast =
-        txYear < currentMonthYear.year ||
-        (txYear === currentMonthYear.year && txMonth < currentMonthYear.month);
-
-      const isCurrent =
-        txYear === currentMonthYear.year && txMonth === currentMonthYear.month;
-
-      const hasPaidInstallment = transaction.installments.some(
-        (inst) => inst.status === InstallmentStatus.PAID,
-      );
-
-      if (isPast) {
-        // Blindagem temporal: Always preserve past transactions, regardless of status
-        continue;
-      }
-
-      if (isCurrent) {
-        if (includeCurrentMonth) {
-          if (hasPaidInstallment) {
-            throw new BadRequestException(
-              'A parcela da fatura atual já foi paga e não pode ser excluída.',
-            );
-          }
-          idsToDelete.push(transaction.id);
-        }
-        continue;
-      }
-
-      // Future transactions: delete if not paid
-      if (!hasPaidInstallment) {
-        idsToDelete.push(transaction.id);
-      }
-    }
-
-    if (idsToDelete.length > 0) {
-      await this.prismaService.transaction.deleteMany({
+    const recurring = await this.prismaService.$transaction(async (tx) => {
+      const existing = await tx.recurringTransaction.findFirst({
         where: {
-          id: {
-            in: idsToDelete,
-          },
+          id,
+          userId,
+        },
+        include: this.recurringInclude,
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Recurring transaction not found.');
+      }
+
+      const currentMonthYear = getCurrentCycleMonthYear(existing.creditCard);
+
+      const relatedTransactions = await tx.transaction.findMany({
+        where: {
+          recurringTransactionId: id,
+        },
+        include: {
+          installments: true,
         },
       });
-    }
 
-    await this.prismaService.transaction.updateMany({
-      where: {
-        recurringTransactionId: id,
-      },
-      data: {
-        recurringTransactionId: null,
-      },
-    });
+      const idsToDelete: string[] = [];
 
-    await this.prismaService.recurringTransaction.delete({
-      where: { id },
+      for (const transaction of relatedTransactions) {
+        const txMonth = transaction.invoiceStartMonth;
+        const txYear = transaction.invoiceStartYear;
+
+        if (!txMonth || !txYear) {
+          continue;
+        }
+
+        const cmp = compareMonthYear(
+          { month: txMonth, year: txYear },
+          currentMonthYear,
+        );
+
+        const hasPaidInstallment = transaction.installments.some(
+          (inst) => inst.status === InstallmentStatus.PAID,
+        );
+
+        if (cmp < 0) {
+          // Blindagem temporal: sempre preservar meses passados
+          continue;
+        }
+
+        if (cmp === 0) {
+          if (includeCurrentMonth) {
+            if (hasPaidInstallment) {
+              throw new BadRequestException(
+                'A parcela da fatura atual já foi paga e não pode ser excluída.',
+              );
+            }
+            idsToDelete.push(transaction.id);
+          }
+          continue;
+        }
+
+        if (!hasPaidInstallment) {
+          idsToDelete.push(transaction.id);
+        }
+      }
+
+      if (idsToDelete.length > 0) {
+        await tx.transaction.deleteMany({
+          where: {
+            id: {
+              in: idsToDelete,
+            },
+          },
+        });
+      }
+
+      await tx.transaction.updateMany({
+        where: {
+          recurringTransactionId: id,
+        },
+        data: {
+          recurringTransactionId: null,
+        },
+      });
+
+      await tx.recurringTransaction.delete({
+        where: { id },
+      });
+
+      return existing;
     });
 
     return this.mapRecurringTransaction(recurring);
   }
 
-  private async materializeOccurrences(
-    recurring: RecurringTransactionWithRelations,
-    creditCard: CreditCard | null,
-    monthsAhead: number,
+  /**
+   * Materialização sob demanda (lazy materialization):
+   * garante que todas as recorrências ativas do usuário estejam materializadas
+   * até o mês/ano consultado (limitado a um horizonte seguro).
+   */
+  async ensureMaterializedThrough(
+    userId: string,
+    targetYear: number,
+    targetMonth: number,
   ): Promise<void> {
-    const isCreditCard = recurring.paymentMethod === PaymentMethod.CREDIT_CARD;
-    const start = new Date(recurring.startDate);
-    const startYear = start.getUTCFullYear();
-    const startMonth = start.getUTCMonth() + 1; // 1-12
+    const today = getBusinessDateParts();
+    const maxAllowedTarget = addMonths(
+      { year: today.year, month: today.month },
+      MAX_LAZY_MATERIALIZATION_MONTHS_AHEAD,
+    );
+    const requestedTarget: MonthYear = {
+      year: targetYear,
+      month: targetMonth,
+    };
+    const effectiveTarget =
+      compareMonthYear(requestedTarget, maxAllowedTarget) > 0
+        ? maxAllowedTarget
+        : requestedTarget;
 
-    for (let i = 0; i < monthsAhead; i++) {
-      const zeroBasedMonth = startMonth - 1 + i;
-      const targetMonth = (zeroBasedMonth % 12) + 1;
-      const targetYear = startYear + Math.floor(zeroBasedMonth / 12);
-      const clampedDay = this.clampDayToMonth(
-        recurring.billingDay,
-        targetMonth,
-        targetYear,
-      );
-      const purchaseDate = new Date(
-        Date.UTC(targetYear, targetMonth - 1, clampedDay),
-      );
-
-      if (recurring.endDate && purchaseDate > new Date(recurring.endDate)) {
-        break;
-      }
-
-      let invoiceMonth = targetMonth;
-      let invoiceYear = targetYear;
-
-      if (isCreditCard && creditCard) {
-        const cycle = this.calculateInvoiceCycle(
-          purchaseDate,
-          creditCard.closingDay,
-          creditCard.dueDay,
-        );
-        invoiceMonth = cycle.month;
-        invoiceYear = cycle.year;
-      }
-
-      // Check idempotency: avoid duplicate creation
-      const existing = await this.prismaService.transaction.findFirst({
+    const activeRecurrings =
+      await this.prismaService.recurringTransaction.findMany({
         where: {
-          recurringTransactionId: recurring.id,
-          invoiceStartYear: invoiceYear,
-          invoiceStartMonth: invoiceMonth,
+          userId,
+          isActive: true,
         },
-        select: { id: true },
-      });
-
-      if (existing) {
-        continue;
-      }
-
-      await this.prismaService.transaction.create({
-        data: {
-          userId: recurring.userId,
-          creditCardId: recurring.creditCardId,
-          categoryId: recurring.categoryId,
-          subcategoryId: recurring.subcategoryId ?? null,
-          recurringTransactionId: recurring.id,
-          description: recurring.description,
-          amount: recurring.amount,
-          transactionType: recurring.transactionType,
-          paymentMethod: recurring.paymentMethod,
-          purchaseDate,
-          installmentsCount: 1,
-          invoiceStartMonth: invoiceMonth,
-          invoiceStartYear: invoiceYear,
-          notes: recurring.notes,
-          installments:
-            isCreditCard && recurring.creditCardId
-              ? {
-                  create: [
-                    {
-                      userId: recurring.userId,
-                      creditCardId: recurring.creditCardId,
-                      amount: recurring.amount,
-                      installmentNumber: 1,
-                      totalInstallments: 1,
-                      invoiceMonth,
-                      invoiceYear,
-                      status: InstallmentStatus.OPEN,
-                    },
-                  ],
-                }
-              : undefined,
+        include: {
+          creditCard: true,
         },
       });
+
+    if (activeRecurrings.length === 0) {
+      return;
     }
-  }
 
-  private async propagateUpdatesToOpenTransactions(
-    recurring: RecurringTransactionWithRelations,
-    updates: {
-      amount?: Prisma.Decimal;
-      description?: string;
-      categoryId?: string;
-      subcategoryId?: string | null;
-    },
-  ): Promise<void> {
-    const now = new Date();
-    const currentCycle = this.getCurrentCycleMonthYear(recurring.creditCard, now);
-
-    const transactions = await this.prismaService.transaction.findMany({
+    const recurringIds = activeRecurrings.map((item) => item.id);
+    const existingOccurrences = await this.prismaService.transaction.findMany({
       where: {
-        recurringTransactionId: recurring.id,
+        recurringTransactionId: {
+          in: recurringIds,
+        },
       },
-      include: {
-        installments: true,
+      select: {
+        recurringTransactionId: true,
+        invoiceStartYear: true,
+        invoiceStartMonth: true,
       },
     });
 
-    for (const transaction of transactions) {
-      const txMonth = transaction.invoiceStartMonth;
-      const txYear = transaction.invoiceStartYear;
-
-      if (!txMonth || !txYear) {
+    const latestByRecurring = new Map<string, MonthYear>();
+    for (const occ of existingOccurrences) {
+      if (
+        !occ.recurringTransactionId ||
+        !occ.invoiceStartYear ||
+        !occ.invoiceStartMonth
+      ) {
         continue;
       }
 
-      const isPast =
-        txYear < currentCycle.year ||
-        (txYear === currentCycle.year && txMonth < currentCycle.month);
+      const cycle: MonthYear = {
+        year: occ.invoiceStartYear,
+        month: occ.invoiceStartMonth,
+      };
+      const currentLatest = latestByRecurring.get(occ.recurringTransactionId);
+      if (!currentLatest || compareMonthYear(cycle, currentLatest) > 0) {
+        latestByRecurring.set(occ.recurringTransactionId, cycle);
+      }
+    }
 
-      if (isPast) {
-        // Blindagem temporal: JAMAIS alterar meses anteriores, mesmo que status seja OPEN!
-        continue;
+    const toMaterialize = activeRecurrings.filter((recurring) => {
+      const startCycle: MonthYear = {
+        year: recurring.startDate.getUTCFullYear(),
+        month: recurring.startDate.getUTCMonth() + 1,
+      };
+
+      if (compareMonthYear(startCycle, effectiveTarget) > 0) {
+        return false;
       }
 
-      const allOpen = transaction.installments.every(
-        (inst) => inst.status === InstallmentStatus.OPEN,
-      );
-
-      if (!allOpen) {
-        continue;
-      }
-
-      const dataToUpdate: Prisma.TransactionUpdateInput = {};
-
-      if (updates.description) {
-        dataToUpdate.description = updates.description;
-      }
-
-      if (updates.categoryId) {
-        dataToUpdate.category = {
-          connect: { id: updates.categoryId },
+      if (recurring.endDate) {
+        const endCycle: MonthYear = {
+          year: recurring.endDate.getUTCFullYear(),
+          month: recurring.endDate.getUTCMonth() + 1,
         };
-      }
-
-      if (updates.subcategoryId !== undefined) {
-        if (updates.subcategoryId) {
-          dataToUpdate.subcategory = {
-            connect: { id: updates.subcategoryId },
-          };
-        } else {
-          dataToUpdate.subcategory = {
-            disconnect: true,
-          };
+        const latest = latestByRecurring.get(recurring.id);
+        if (latest && compareMonthYear(latest, endCycle) >= 0) {
+          return false;
         }
       }
 
-      if (updates.amount) {
-        dataToUpdate.amount = updates.amount;
-        dataToUpdate.installments = {
-          updateMany: {
-            where: {
-              status: InstallmentStatus.OPEN,
-            },
-            data: {
-              amount: updates.amount,
-            },
-          },
-        };
+      const latest = latestByRecurring.get(recurring.id);
+      return !latest || compareMonthYear(latest, effectiveTarget) < 0;
+    });
+
+    if (toMaterialize.length === 0) {
+      return;
+    }
+
+    await this.prismaService.$transaction(async (tx) => {
+      for (const recurring of toMaterialize) {
+        await this.materializeOccurrences(
+          tx,
+          recurring,
+          recurring.creditCard,
+          effectiveTarget,
+        );
+      }
+    });
+  }
+
+  private async materializeOccurrences(
+    tx: PrismaClientLike,
+    recurring: RecurringTransaction,
+    creditCard: CreditCard | null,
+    targetEndCycle: MonthYear,
+    minInvoiceCycle?: MonthYear,
+  ): Promise<void> {
+    const isCreditCard =
+      recurring.paymentMethod === PaymentMethod.CREDIT_CARD &&
+      recurring.creditCardId !== null &&
+      creditCard !== null;
+
+    const existingOccurrences = await tx.transaction.findMany({
+      where: {
+        recurringTransactionId: recurring.id,
+      },
+      select: {
+        invoiceStartYear: true,
+        invoiceStartMonth: true,
+      },
+    });
+
+    const existingKeys = new Set<string>();
+    for (const occ of existingOccurrences) {
+      if (occ.invoiceStartYear !== null && occ.invoiceStartMonth !== null) {
+        existingKeys.add(`${occ.invoiceStartYear}-${occ.invoiceStartMonth}`);
+      }
+    }
+
+    const start = new Date(recurring.startDate);
+    const startYear = start.getUTCFullYear();
+    const startMonth = start.getUTCMonth() + 1;
+    const endDate = recurring.endDate ? new Date(recurring.endDate) : null;
+
+    const transactionsToCreate: Prisma.TransactionCreateManyInput[] = [];
+    const installmentsToCreate: Prisma.InstallmentCreateManyInput[] = [];
+
+    // Iteramos meses de compra suficientes para alcançar targetEndCycle (limite de segurança: 120 meses)
+    for (let offset = 0; offset < 120; offset++) {
+      const purchaseMonthYear = addMonths(
+        { year: startYear, month: startMonth },
+        offset,
+      );
+      const clampedDay = clampDayToMonth(
+        recurring.billingDay,
+        purchaseMonthYear.month,
+        purchaseMonthYear.year,
+      );
+      const purchaseDate = new Date(
+        Date.UTC(
+          purchaseMonthYear.year,
+          purchaseMonthYear.month - 1,
+          clampedDay,
+        ),
+      );
+
+      if (endDate && purchaseDate > endDate) {
+        break;
       }
 
-      if (Object.keys(dataToUpdate).length > 0) {
-        await this.prismaService.transaction.update({
-          where: { id: transaction.id },
-          data: dataToUpdate,
+      const invoiceCycle =
+        isCreditCard && creditCard
+          ? calculateInvoiceCycle(
+              purchaseDate,
+              creditCard.closingDay,
+              creditCard.dueDay,
+            )
+          : purchaseMonthYear;
+
+      if (compareMonthYear(invoiceCycle, targetEndCycle) > 0) {
+        break;
+      }
+
+      if (
+        minInvoiceCycle &&
+        compareMonthYear(invoiceCycle, minInvoiceCycle) < 0
+      ) {
+        continue;
+      }
+
+      const key = `${invoiceCycle.year}-${invoiceCycle.month}`;
+      if (existingKeys.has(key)) {
+        continue;
+      }
+      existingKeys.add(key);
+
+      const transactionId = randomUUID();
+      transactionsToCreate.push({
+        id: transactionId,
+        userId: recurring.userId,
+        creditCardId: recurring.creditCardId,
+        categoryId: recurring.categoryId,
+        subcategoryId: recurring.subcategoryId ?? null,
+        recurringTransactionId: recurring.id,
+        description: recurring.description,
+        amount: recurring.amount,
+        transactionType: recurring.transactionType,
+        paymentMethod: recurring.paymentMethod,
+        purchaseDate,
+        installmentsCount: 1,
+        invoiceStartMonth: invoiceCycle.month,
+        invoiceStartYear: invoiceCycle.year,
+        notes: recurring.notes,
+      });
+
+      if (isCreditCard && recurring.creditCardId) {
+        installmentsToCreate.push({
+          transactionId,
+          userId: recurring.userId,
+          creditCardId: recurring.creditCardId,
+          amount: recurring.amount,
+          installmentNumber: 1,
+          totalInstallments: 1,
+          invoiceMonth: invoiceCycle.month,
+          invoiceYear: invoiceCycle.year,
+          status: InstallmentStatus.OPEN,
         });
       }
     }
-  }
 
-  private calculateInvoiceCycle(
-    purchaseDate: Date,
-    closingDay: number,
-    dueDay: number,
-  ): { month: number; year: number } {
-    const day = purchaseDate.getUTCDate();
-    const purchaseMonth = purchaseDate.getUTCMonth() + 1; // 1-12
-    const purchaseYear = purchaseDate.getUTCFullYear();
+    if (transactionsToCreate.length === 0) {
+      return;
+    }
 
-    let invoiceMonth = purchaseMonth;
-    let invoiceYear = purchaseYear;
+    await tx.transaction.createMany({
+      data: transactionsToCreate,
+      skipDuplicates: true,
+    });
 
-    if (day >= closingDay) {
-      invoiceMonth += 1;
-      if (invoiceMonth > 12) {
-        invoiceMonth = 1;
-        invoiceYear += 1;
+    if (installmentsToCreate.length > 0) {
+      const candidateIds = transactionsToCreate.map((item) => item.id as string);
+      const persistedTransactions = await tx.transaction.findMany({
+        where: {
+          id: {
+            in: candidateIds,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+      const persistedIdSet = new Set(persistedTransactions.map((t) => t.id));
+      const safeInstallments = installmentsToCreate.filter((inst) =>
+        persistedIdSet.has(inst.transactionId),
+      );
+
+      if (safeInstallments.length > 0) {
+        await tx.installment.createMany({
+          data: safeInstallments,
+          skipDuplicates: true,
+        });
       }
     }
-
-    if (dueDay < closingDay) {
-      invoiceMonth += 1;
-      if (invoiceMonth > 12) {
-        invoiceMonth = 1;
-        invoiceYear += 1;
-      }
-    }
-
-    return { month: invoiceMonth, year: invoiceYear };
-  }
-
-  private getCurrentCycleMonthYear(
-    creditCard: CreditCard | null,
-    now: Date,
-  ): { month: number; year: number } {
-    if (!creditCard) {
-      return {
-        month: now.getUTCMonth() + 1,
-        year: now.getUTCFullYear(),
-      };
-    }
-
-    return this.calculateInvoiceCycle(
-      now,
-      creditCard.closingDay,
-      creditCard.dueDay,
-    );
-  }
-
-  private clampDayToMonth(day: number, month: number, year: number): number {
-    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    return Math.min(day, lastDayOfMonth);
   }
 
   private findOwnedRecurringTransaction(
@@ -586,9 +882,32 @@ export class RecurringTransactionsService {
     });
   }
 
-  private async ensureCategoryBelongsToUser(
+  private ensureCreditCardIsUsedOnlyForExpenses(
+    transactionType: TransactionType,
+    paymentMethod: PaymentMethod,
+  ): void {
+    if (
+      transactionType === TransactionType.INCOME &&
+      paymentMethod === PaymentMethod.CREDIT_CARD
+    ) {
+      throw new BadRequestException(
+        'Income transactions cannot use the credit card payment method.',
+      );
+    }
+  }
+
+  private ensureDateRangeIsValid(startDate: Date, endDate: Date | null): void {
+    if (endDate && endDate < startDate) {
+      throw new BadRequestException(
+        'End date cannot be earlier than start date.',
+      );
+    }
+  }
+
+  private async ensureCategoryMatchesTransaction(
     userId: string,
     categoryId: string,
+    transactionType: TransactionType,
   ): Promise<Category> {
     const category = await this.prismaService.category.findFirst({
       where: {
@@ -599,6 +918,18 @@ export class RecurringTransactionsService {
 
     if (!category) {
       throw new NotFoundException('Category not found.');
+    }
+
+    if (category.parentId !== null) {
+      throw new BadRequestException(
+        'Subcategories cannot be used as the main category.',
+      );
+    }
+
+    if ((category.type as string) !== (transactionType as string)) {
+      throw new BadRequestException(
+        'Category type must match transaction type.',
+      );
     }
 
     return category;
@@ -640,6 +971,24 @@ export class RecurringTransactionsService {
 
     if (!creditCard) {
       throw new NotFoundException('Credit card not found.');
+    }
+
+    return creditCard;
+  }
+
+  private async ensureActiveCreditCardBelongsToUser(
+    userId: string,
+    creditCardId: string,
+  ): Promise<CreditCard> {
+    const creditCard = await this.ensureCreditCardBelongsToUser(
+      userId,
+      creditCardId,
+    );
+
+    if (!creditCard.isActive) {
+      throw new BadRequestException(
+        'Inactive credit cards cannot be used for recurring transactions.',
+      );
     }
 
     return creditCard;

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   InstallmentStatus,
   Prisma,
@@ -9,6 +9,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
 import { PayInvoiceDto } from './dto/pay-invoice.dto';
 import { QueryInvoiceDto } from './dto/query-invoice.dto';
 
@@ -75,7 +76,11 @@ export class InvoicesService {
     },
   } satisfies Prisma.InstallmentInclude;
 
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    @Optional()
+    private readonly recurringTransactionsService?: RecurringTransactionsService,
+  ) {}
 
   async findOne(
     userId: string,
@@ -88,6 +93,12 @@ export class InvoicesService {
     if (query.categoryId) {
       await this.ensureCategoryBelongsToUser(userId, query.categoryId);
     }
+
+    await this.recurringTransactionsService?.ensureMaterializedThrough(
+      userId,
+      query.year,
+      query.month,
+    );
 
     const installments = await this.prismaService.installment.findMany({
       where: {

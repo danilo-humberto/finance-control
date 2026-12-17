@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { CreditCard } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
@@ -83,6 +87,25 @@ export class CreditCardsService {
 
   async remove(userId: string, id: string): Promise<CreditCardResponse> {
     await this.findOne(userId, id);
+
+    const [transactionsCount, installmentsCount, recurringCount] =
+      await Promise.all([
+        this.prismaService.transaction.count({
+          where: { userId, creditCardId: id },
+        }),
+        this.prismaService.installment.count({
+          where: { userId, creditCardId: id },
+        }),
+        this.prismaService.recurringTransaction.count({
+          where: { userId, creditCardId: id },
+        }),
+      ]);
+
+    if (transactionsCount > 0 || installmentsCount > 0 || recurringCount > 0) {
+      throw new ConflictException(
+        'Credit card cannot be deleted because it has linked transactions, installments or recurring transactions. Deactivate the card instead.',
+      );
+    }
 
     const creditCard = await this.prismaService.creditCard.delete({
       where: {

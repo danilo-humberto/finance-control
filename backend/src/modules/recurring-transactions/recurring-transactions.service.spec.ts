@@ -15,6 +15,7 @@ import { RecurringTransactionsService } from './recurring-transactions.service';
 
 describe('RecurringTransactionsService', () => {
   let prismaService: {
+    $transaction: jest.Mock;
     category: {
       findFirst: jest.Mock;
     };
@@ -30,12 +31,17 @@ describe('RecurringTransactionsService', () => {
     };
     transaction: {
       create: jest.Mock;
+      createMany: jest.Mock;
       findFirst: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
       deleteMany: jest.Mock;
       count: jest.Mock;
+    };
+    installment: {
+      createMany: jest.Mock;
+      updateMany: jest.Mock;
     };
   };
   let service: RecurringTransactionsService;
@@ -94,6 +100,9 @@ describe('RecurringTransactionsService', () => {
 
   beforeEach(() => {
     prismaService = {
+      $transaction: jest.fn((callback: (tx: typeof prismaService) => unknown) =>
+        callback(prismaService),
+      ),
       category: {
         findFirst: jest.fn(),
       },
@@ -109,12 +118,17 @@ describe('RecurringTransactionsService', () => {
       },
       transaction: {
         create: jest.fn(),
+        createMany: jest.fn(),
         findFirst: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
         deleteMany: jest.fn(),
         count: jest.fn(),
+      },
+      installment: {
+        createMany: jest.fn(),
+        updateMany: jest.fn(),
       },
     };
 
@@ -124,7 +138,7 @@ describe('RecurringTransactionsService', () => {
   });
 
   describe('create', () => {
-    it('creates a recurring transaction and materializes 12 months of occurrences', async () => {
+    it('creates a recurring transaction and materializes 12 months of occurrences in batch', async () => {
       prismaService.category.findFirst.mockResolvedValue(category);
       prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
       prismaService.recurringTransaction.create.mockResolvedValue({
@@ -132,8 +146,13 @@ describe('RecurringTransactionsService', () => {
         category,
         creditCard,
       });
-      prismaService.transaction.findFirst.mockResolvedValue(null);
-      prismaService.transaction.create.mockResolvedValue({ id: 'tx-1' });
+      prismaService.transaction.findMany
+        .mockResolvedValueOnce([])
+        .mockImplementationOnce(({ where }: { where: { id: { in: string[] } } }) =>
+          Promise.resolve(where.id.in.map((id) => ({ id }))),
+        );
+      prismaService.transaction.createMany.mockResolvedValue({ count: 12 });
+      prismaService.installment.createMany.mockResolvedValue({ count: 12 });
 
       const result = await service.create(userId, {
         categoryId,
@@ -148,7 +167,62 @@ describe('RecurringTransactionsService', () => {
 
       expect(result.id).toBe(recurringId);
       expect(result.amount).toBe(55.9);
-      expect(prismaService.transaction.create).toHaveBeenCalledTimes(12);
+      expect(prismaService.transaction.createMany).toHaveBeenCalledTimes(1);
+      const createManyPayload = prismaService.transaction.createMany.mock
+        .calls[0][0] as { data: unknown[] };
+      expect(createManyPayload.data).toHaveLength(12);
+      expect(prismaService.installment.createMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects INCOME recurring transaction with CREDIT_CARD', async () => {
+      await expect(
+        service.create(userId, {
+          categoryId,
+          creditCardId,
+          description: 'Salário',
+          amount: 5000,
+          billingDay: 5,
+          startDate: new Date('2026-06-05T00:00:00.000Z'),
+          paymentMethod: PaymentMethod.CREDIT_CARD,
+          transactionType: TransactionType.INCOME,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects endDate earlier than startDate', async () => {
+      await expect(
+        service.create(userId, {
+          categoryId,
+          description: 'Academia',
+          amount: 120,
+          billingDay: 10,
+          startDate: new Date('2026-06-10T00:00:00.000Z'),
+          endDate: new Date('2026-05-10T00:00:00.000Z'),
+          paymentMethod: PaymentMethod.PIX,
+          transactionType: TransactionType.EXPENSE,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects inactive credit card in recurring transaction', async () => {
+      prismaService.category.findFirst.mockResolvedValue(category);
+      prismaService.creditCard.findFirst.mockResolvedValue({
+        ...creditCard,
+        isActive: false,
+      });
+
+      await expect(
+        service.create(userId, {
+          categoryId,
+          creditCardId,
+          description: 'Netflix',
+          amount: 55.9,
+          billingDay: 15,
+          startDate: new Date('2026-06-15T00:00:00.000Z'),
+          paymentMethod: PaymentMethod.CREDIT_CARD,
+          transactionType: TransactionType.EXPENSE,
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('throws BadRequestException if creditCardId is missing for credit card payment', async () => {
@@ -238,12 +312,14 @@ describe('RecurringTransactionsService', () => {
   });
 
   describe('update', () => {
-    it('updates recurring transaction and propagates amount and description to open occurrences', async () => {
+    it('updates recurring transaction and propagates amount and description to open occurrences in batch', async () => {
       prismaService.recurringTransaction.findFirst.mockResolvedValue({
         ...recurringTransaction,
         category,
         creditCard,
       });
+      prismaService.category.findFirst.mockResolvedValue(category);
+      prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
       prismaService.recurringTransaction.update.mockResolvedValue({
         ...recurringTransaction,
         amount: new Prisma.Decimal(65.9),
@@ -260,7 +336,8 @@ describe('RecurringTransactionsService', () => {
           installments: [{ status: InstallmentStatus.OPEN }],
         },
       ]);
-      prismaService.transaction.update.mockResolvedValue({});
+      prismaService.transaction.updateMany.mockResolvedValue({ count: 1 });
+      prismaService.installment.updateMany.mockResolvedValue({ count: 1 });
 
       const result = await service.update(userId, recurringId, {
         amount: 65.9,
@@ -269,7 +346,46 @@ describe('RecurringTransactionsService', () => {
 
       expect(result.amount).toBe(65.9);
       expect(result.description).toBe('Netflix 4K');
-      expect(prismaService.transaction.update).toHaveBeenCalled();
+      expect(prismaService.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['tx-future'] } },
+        data: {
+          description: 'Netflix 4K',
+          amount: new Prisma.Decimal(65.9),
+        },
+      });
+      expect(prismaService.installment.updateMany).toHaveBeenCalled();
+    });
+
+    it('clears creditCardId when changing paymentMethod from CREDIT_CARD to PIX', async () => {
+      prismaService.recurringTransaction.findFirst.mockResolvedValue({
+        ...recurringTransaction,
+        category,
+        creditCard,
+      });
+      prismaService.category.findFirst.mockResolvedValue(category);
+      prismaService.recurringTransaction.update.mockResolvedValue({
+        ...recurringTransaction,
+        paymentMethod: PaymentMethod.PIX,
+        creditCardId: null,
+        category,
+        creditCard: null,
+      });
+      prismaService.transaction.findMany.mockResolvedValue([]);
+      prismaService.transaction.createMany.mockResolvedValue({ count: 12 });
+
+      const result = await service.update(userId, recurringId, {
+        paymentMethod: PaymentMethod.PIX,
+      });
+
+      expect(result.creditCardId).toBeNull();
+      expect(prismaService.recurringTransaction.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            creditCardId: null,
+            paymentMethod: PaymentMethod.PIX,
+          }),
+        }),
+      );
     });
   });
 

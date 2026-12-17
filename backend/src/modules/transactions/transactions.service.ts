@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   InstallmentStatus,
@@ -14,7 +15,9 @@ import {
   type Transaction,
 } from '@prisma/client';
 
+import { getBusinessDateParts } from '../../common/date/business-date.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { QueryMonthlyExpensesByCategoryDto } from './dto/query-monthly-expenses-by-category.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
@@ -124,7 +127,11 @@ export class TransactionsService {
     },
   } satisfies Prisma.TransactionInclude;
 
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    @Optional()
+    private readonly recurringTransactionsService?: RecurringTransactionsService,
+  ) {}
 
   async create(
     userId: string,
@@ -134,7 +141,11 @@ export class TransactionsService {
       dto.transactionType,
       dto.paymentMethod,
     );
-    await this.ensureCategoryBelongsToUser(userId, dto.categoryId);
+    await this.ensureCategoryMatchesTransaction(
+      userId,
+      dto.categoryId,
+      dto.transactionType,
+    );
 
     if (dto.subcategoryId) {
       await this.ensureSubcategoryBelongsToCategory(
@@ -210,6 +221,21 @@ export class TransactionsService {
     userId: string,
     query: QueryTransactionsDto,
   ): Promise<PaginatedTransactionsResponse> {
+    if (query.endDate) {
+      await this.recurringTransactionsService?.ensureMaterializedThrough(
+        userId,
+        query.endDate.getUTCFullYear(),
+        query.endDate.getUTCMonth() + 1,
+      );
+    } else {
+      const today = getBusinessDateParts();
+      await this.recurringTransactionsService?.ensureMaterializedThrough(
+        userId,
+        today.year,
+        today.month,
+      );
+    }
+
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
@@ -261,9 +287,16 @@ export class TransactionsService {
     userId: string,
     query: QueryMonthlyExpensesByCategoryDto,
   ): Promise<MonthlyExpensesByCategoryResponse> {
-    const now = new Date();
-    const month = query.month ?? now.getUTCMonth() + 1;
-    const year = query.year ?? now.getUTCFullYear();
+    const today = getBusinessDateParts();
+    const month = query.month ?? today.month;
+    const year = query.year ?? today.year;
+
+    await this.recurringTransactionsService?.ensureMaterializedThrough(
+      userId,
+      year,
+      month,
+    );
+
     const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
     const startOfNextMonth = new Date(Date.UTC(year, month, 1));
 
@@ -483,11 +516,19 @@ export class TransactionsService {
       throw new NotFoundException('Transaction not found.');
     }
 
-    if (dto.categoryId) {
-      await this.ensureCategoryBelongsToUser(userId, dto.categoryId);
-    }
+    const paymentMethod =
+      dto.paymentMethod ?? existingTransaction.paymentMethod;
+    const transactionType =
+      dto.transactionType ?? existingTransaction.transactionType;
+    this.ensureCreditCardIsUsedOnlyForExpenses(transactionType, paymentMethod);
 
     const effectiveCategoryId = dto.categoryId ?? existingTransaction.categoryId;
+
+    await this.ensureCategoryMatchesTransaction(
+      userId,
+      effectiveCategoryId,
+      transactionType,
+    );
 
     let subcategoryId: string | null | undefined = undefined;
 
@@ -515,11 +556,6 @@ export class TransactionsService {
       dto.amount !== undefined
         ? this.toMoneyDecimal(dto.amount)
         : existingTransaction.amount;
-    const paymentMethod =
-      dto.paymentMethod ?? existingTransaction.paymentMethod;
-    const transactionType =
-      dto.transactionType ?? existingTransaction.transactionType;
-    this.ensureCreditCardIsUsedOnlyForExpenses(transactionType, paymentMethod);
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     const installmentsCount = isCreditCard
       ? (dto.installmentsCount ?? existingTransaction.installmentsCount ?? 1)
@@ -562,72 +598,100 @@ export class TransactionsService {
       await this.ensureActiveCreditCardBelongsToUser(userId, creditCardId);
     }
 
-    if (
-      shouldRebuildInstallments &&
-      existingTransaction.installments.some(
-        (installment) => installment.status !== InstallmentStatus.OPEN,
-      )
-    ) {
-      throw new BadRequestException(
-        'Transaction installments with paid or canceled status cannot be recalculated.',
-      );
-    }
+    const transaction = await this.prismaService.$transaction(async (tx) => {
+      if (shouldRebuildInstallments) {
+        const currentInstallments = await tx.installment.findMany({
+          where: { transactionId: id, userId },
+          select: { status: true },
+        });
 
-    const transaction = await this.prismaService.transaction.update({
-      where: {
-        id,
-      },
-      data: {
-        creditCardId,
-        categoryId: dto.categoryId ?? existingTransaction.categoryId,
-        ...(subcategoryId !== undefined ? { subcategoryId } : {}),
-        description: dto.description,
-        amount,
-        transactionType,
-        paymentMethod,
-        purchaseDate: dto.purchaseDate,
-        installmentsCount,
-        invoiceStartMonth,
-        invoiceStartYear,
-        notes: dto.notes,
-        installments: shouldRebuildInstallments
-          ? isCreditCard &&
-            creditCardId !== null &&
-            invoiceStartMonth !== null &&
-            invoiceStartYear !== null
-            ? {
-                deleteMany: {},
-                create: this.buildInstallments({
-                  userId,
-                  creditCardId,
-                  amount,
-                  installmentsCount,
-                  invoiceStartMonth,
-                  invoiceStartYear,
-                }),
-              }
-            : {
-                deleteMany: {},
-              }
-          : undefined,
-      },
-      include: this.transactionInclude,
+        if (
+          currentInstallments.some(
+            (installment) => installment.status !== InstallmentStatus.OPEN,
+          )
+        ) {
+          throw new BadRequestException(
+            'Transaction installments with paid or canceled status cannot be recalculated.',
+          );
+        }
+      }
+
+      return tx.transaction.update({
+        where: {
+          id,
+        },
+        data: {
+          creditCardId,
+          categoryId: effectiveCategoryId,
+          ...(subcategoryId !== undefined ? { subcategoryId } : {}),
+          description: dto.description,
+          amount,
+          transactionType,
+          paymentMethod,
+          purchaseDate: dto.purchaseDate,
+          installmentsCount,
+          invoiceStartMonth,
+          invoiceStartYear,
+          notes: dto.notes,
+          installments: shouldRebuildInstallments
+            ? isCreditCard &&
+              creditCardId !== null &&
+              invoiceStartMonth !== null &&
+              invoiceStartYear !== null
+              ? {
+                  deleteMany: {},
+                  create: this.buildInstallments({
+                    userId,
+                    creditCardId,
+                    amount,
+                    installmentsCount,
+                    invoiceStartMonth,
+                    invoiceStartYear,
+                  }),
+                }
+              : {
+                  deleteMany: {},
+                }
+            : undefined,
+        },
+        include: this.transactionInclude,
+      });
     });
 
     return this.mapTransaction(transaction);
   }
 
   async remove(userId: string, id: string): Promise<TransactionResponse> {
-    const transaction = await this.findOwnedTransaction(userId, id);
+    const transaction = await this.prismaService.$transaction(async (tx) => {
+      const existing = await tx.transaction.findFirst({
+        where: {
+          id,
+          userId,
+        },
+        include: this.transactionInclude,
+      });
 
-    if (!transaction) {
-      throw new NotFoundException('Transaction not found.');
-    }
+      if (!existing) {
+        throw new NotFoundException('Transaction not found.');
+      }
 
-    await this.prismaService.transaction.delete({
-      where: {
-        id,
-      },
+      if (
+        existing.installments.some(
+          (installment) => installment.status === InstallmentStatus.PAID,
+        )
+      ) {
+        throw new BadRequestException(
+          'Transactions with paid installments cannot be deleted.',
+        );
+      }
+
+      await tx.transaction.delete({
+        where: {
+          id,
+        },
+      });
+
+      return existing;
     });
 
     return this.mapTransaction(transaction);
@@ -665,9 +729,10 @@ export class TransactionsService {
     }
   }
 
-  private async ensureCategoryBelongsToUser(
+  private async ensureCategoryMatchesTransaction(
     userId: string,
     categoryId: string,
+    transactionType: TransactionType,
   ): Promise<void> {
     const category = await this.prismaService.category.findFirst({
       where: {
@@ -678,6 +743,18 @@ export class TransactionsService {
 
     if (!category) {
       throw new NotFoundException('Category not found.');
+    }
+
+    if (category.parentId !== null) {
+      throw new BadRequestException(
+        'Subcategories cannot be used as the main category.',
+      );
+    }
+
+    if ((category.type as string) !== (transactionType as string)) {
+      throw new BadRequestException(
+        'Category type must match transaction type.',
+      );
     }
   }
 

@@ -25,7 +25,7 @@ import {
 export class UpdateRecurringTransactionDto {
   @IsUUID()
   @IsOptional()
-  creditCardId?: string;
+  creditCardId?: string | null;
 
   @IsUUID()
   @IsOptional()
@@ -71,7 +71,7 @@ export class UpdateRecurringTransactionDto {
   @Type(() => Date)
   @IsDate()
   @IsOptional()
-  endDate?: Date;
+  endDate?: Date | null;
 
   @TransformBoolean()
   @IsBoolean()

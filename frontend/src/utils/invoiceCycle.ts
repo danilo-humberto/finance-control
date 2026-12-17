@@ -82,7 +82,7 @@ export function getInvoiceMonthYearForPurchaseDate(
     purchaseMonthYear.year,
   );
   const closingMonthYear =
-    parsedPurchaseDate <= currentClosingDate
+    parsedPurchaseDate < currentClosingDate
       ? purchaseMonthYear
       : addMonthsToMonthYear(purchaseMonthYear, 1);
 

@@ -6,6 +6,7 @@ import { CategoriesService } from './categories.service';
 
 describe('CategoriesService', () => {
   let prismaService: {
+    $transaction: jest.Mock;
     category: {
       create: jest.Mock;
       findMany: jest.Mock;
@@ -49,6 +50,9 @@ describe('CategoriesService', () => {
 
   beforeEach(() => {
     prismaService = {
+      $transaction: jest.fn((callback: (tx: typeof prismaService) => unknown) =>
+        callback(prismaService),
+      ),
       category: {
         create: jest.fn(),
         findMany: jest.fn(),
@@ -293,6 +297,21 @@ describe('CategoriesService', () => {
     );
 
     expect(prismaService.category.delete).not.toHaveBeenCalled();
+  });
+
+  it('blocks changing category type when it or its subcategories are in use', async () => {
+    prismaService.category.findFirst.mockResolvedValue(category);
+    prismaService.category.findMany.mockResolvedValue([]);
+    prismaService.transaction.count.mockResolvedValue(1);
+    prismaService.recurringTransaction.count.mockResolvedValue(0);
+
+    await expect(
+      service.update(userId, category.id, {
+        type: CategoryType.INCOME,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prismaService.category.update).not.toHaveBeenCalled();
   });
 
   it('deletes categories owned by the authenticated user when unused', async () => {

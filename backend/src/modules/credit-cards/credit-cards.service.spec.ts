@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, type CreditCard } from '@prisma/client';
 
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -12,6 +12,15 @@ describe('CreditCardsService', () => {
       findFirst: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
+    };
+    transaction: {
+      count: jest.Mock;
+    };
+    installment: {
+      count: jest.Mock;
+    };
+    recurringTransaction: {
+      count: jest.Mock;
     };
   };
   let service: CreditCardsService;
@@ -51,6 +60,15 @@ describe('CreditCardsService', () => {
         findFirst: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+      },
+      transaction: {
+        count: jest.fn().mockResolvedValue(0),
+      },
+      installment: {
+        count: jest.fn().mockResolvedValue(0),
+      },
+      recurringTransaction: {
+        count: jest.fn().mockResolvedValue(0),
       },
     };
     service = new CreditCardsService(
@@ -150,7 +168,7 @@ describe('CreditCardsService', () => {
     });
   });
 
-  it('deletes only credit cards owned by the authenticated user', async () => {
+  it('deletes only credit cards owned by the authenticated user when unlinked', async () => {
     prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
     prismaService.creditCard.delete.mockResolvedValue(creditCard);
 
@@ -163,5 +181,16 @@ describe('CreditCardsService', () => {
         id: creditCard.id,
       },
     });
+  });
+
+  it('throws ConflictException when deleting a credit card with linked records', async () => {
+    prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
+    prismaService.transaction.count.mockResolvedValue(2);
+
+    await expect(service.remove(userId, creditCard.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    expect(prismaService.creditCard.delete).not.toHaveBeenCalled();
   });
 });

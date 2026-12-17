@@ -58,6 +58,7 @@ function firstMockArg<T>(mock: jest.Mock): T {
 
 describe('TransactionsService', () => {
   let prismaService: {
+    $transaction: jest.Mock;
     category: {
       findFirst: jest.Mock;
     };
@@ -196,6 +197,9 @@ describe('TransactionsService', () => {
 
   beforeEach(() => {
     prismaService = {
+      $transaction: jest.fn((callback: (tx: typeof prismaService) => unknown) =>
+        callback(prismaService),
+      ),
       category: {
         findFirst: jest.fn(),
       },
@@ -234,7 +238,7 @@ describe('TransactionsService', () => {
       subcategory: null,
     };
 
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.transaction.create.mockResolvedValue(debitTransaction);
 
     await expect(
@@ -281,7 +285,7 @@ describe('TransactionsService', () => {
   });
 
   it('creates installments for credit-card transactions and adjusts rounding in the last installment', async () => {
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
     prismaService.transaction.create.mockResolvedValue(
       transactionWithRelations,
@@ -337,7 +341,7 @@ describe('TransactionsService', () => {
   it('creates transaction with valid subcategory belonging to the category', async () => {
     const subcategoryId = 'sub-id';
     prismaService.category.findFirst
-      .mockResolvedValueOnce({ id: categoryId })
+      .mockResolvedValueOnce(category)
       .mockResolvedValueOnce({ id: subcategoryId, parentId: categoryId, userId });
     prismaService.transaction.create.mockResolvedValue({
       ...transactionWithRelations,
@@ -363,7 +367,7 @@ describe('TransactionsService', () => {
   it('throws BadRequestException if subcategory does not belong to the selected category', async () => {
     const subcategoryId = 'sub-id';
     prismaService.category.findFirst
-      .mockResolvedValueOnce({ id: categoryId })
+      .mockResolvedValueOnce(category)
       .mockResolvedValueOnce({ id: subcategoryId, parentId: 'different-parent-id', userId });
 
     await expect(
@@ -380,7 +384,7 @@ describe('TransactionsService', () => {
   });
 
   it('throws bad request when a credit-card transaction misses invoice data', async () => {
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
 
     await expect(
       service.create(userId, {
@@ -419,7 +423,7 @@ describe('TransactionsService', () => {
   });
 
   it('keeps not found behavior for credit cards not owned by the user', async () => {
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue(null);
 
     await expect(
@@ -440,7 +444,7 @@ describe('TransactionsService', () => {
   });
 
   it('rejects creation with an inactive credit card', async () => {
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue({
       ...creditCard,
       isActive: false,
@@ -596,7 +600,7 @@ describe('TransactionsService', () => {
     prismaService.transaction.findFirst.mockResolvedValue(
       transactionWithRelations,
     );
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.transaction.update.mockResolvedValue({
       ...transactionWithRelations,
       description: 'Mercado atualizado',
@@ -704,7 +708,7 @@ describe('TransactionsService', () => {
     prismaService.transaction.findFirst.mockResolvedValue(
       transactionWithInactiveCard,
     );
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.transaction.update.mockResolvedValue({
       ...transactionWithInactiveCard,
       description: 'Mercado corrigido',
@@ -740,6 +744,7 @@ describe('TransactionsService', () => {
         isActive: false,
       },
     });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue({
       ...creditCard,
       isActive: false,
@@ -766,6 +771,7 @@ describe('TransactionsService', () => {
     prismaService.transaction.findFirst.mockResolvedValue(
       transactionWithRelations,
     );
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue(null);
 
     await expect(
@@ -807,8 +813,9 @@ describe('TransactionsService', () => {
     prismaService.transaction.findFirst.mockResolvedValue(
       transactionWithRelations,
     );
-    prismaService.category.findFirst.mockResolvedValue({ id: categoryId });
+    prismaService.category.findFirst.mockResolvedValue(category);
     prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
+    prismaService.installment.findMany.mockResolvedValue(installments);
     prismaService.transaction.update.mockResolvedValue(updatedTransaction);
 
     await expect(
@@ -852,6 +859,60 @@ describe('TransactionsService', () => {
     expect(
       updateArgs.data.installments?.create[0]?.amount.toNumber(),
     ).toBe(120);
+  });
+
+  it('blocks deleting a transaction that has paid installments', async () => {
+    prismaService.transaction.findFirst.mockResolvedValue({
+      ...transactionWithRelations,
+      installments: [
+        {
+          ...installments[0],
+          status: InstallmentStatus.PAID,
+        },
+      ],
+    });
+
+    await expect(service.remove(userId, transactionId)).rejects.toThrow(
+      'Transactions with paid installments cannot be deleted.',
+    );
+
+    expect(prismaService.transaction.delete).not.toHaveBeenCalled();
+  });
+
+  it('rejects creating an expense transaction with an INCOME category', async () => {
+    prismaService.category.findFirst.mockResolvedValue({
+      ...category,
+      type: CategoryType.INCOME,
+    });
+
+    await expect(
+      service.create(userId, {
+        categoryId,
+        description: 'Teste incompatível',
+        amount: 50,
+        transactionType: TransactionType.EXPENSE,
+        paymentMethod: PaymentMethod.PIX,
+        purchaseDate,
+      }),
+    ).rejects.toThrow('Category type must match transaction type.');
+  });
+
+  it('rejects using a subcategory as the main category', async () => {
+    prismaService.category.findFirst.mockResolvedValue({
+      ...category,
+      parentId: 'parent-category-id',
+    });
+
+    await expect(
+      service.create(userId, {
+        categoryId,
+        description: 'Subcategoria como principal',
+        amount: 50,
+        transactionType: TransactionType.EXPENSE,
+        paymentMethod: PaymentMethod.PIX,
+        purchaseDate,
+      }),
+    ).rejects.toThrow('Subcategories cannot be used as the main category.');
   });
 
   it('deletes owned transactions and relies on Prisma cascade for installments', async () => {

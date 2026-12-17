@@ -126,9 +126,57 @@ export class CategoriesService {
           );
         }
       }
-    } else {
-      if (dto.type && dto.type !== existing.type) {
-        await this.prismaService.category.updateMany({
+    }
+
+    const isChangingType = dto.type !== undefined && dto.type !== existing.type;
+    const shouldPropagateTypeToChildren = isChangingType && !effectiveParentId;
+
+    const category = await this.prismaService.$transaction(async (tx) => {
+      if (isChangingType) {
+        const subcategories = shouldPropagateTypeToChildren
+          ? await tx.category.findMany({
+              where: {
+                parentId: id,
+                userId,
+              },
+              select: {
+                id: true,
+              },
+            })
+          : [];
+        const affectedCategoryIds = [id, ...subcategories.map((s) => s.id)];
+
+        const [linkedTransactionsCount, linkedRecurringCount] =
+          await Promise.all([
+            tx.transaction.count({
+              where: {
+                userId,
+                OR: [
+                  { categoryId: { in: affectedCategoryIds } },
+                  { subcategoryId: { in: affectedCategoryIds } },
+                ],
+              },
+            }),
+            tx.recurringTransaction.count({
+              where: {
+                userId,
+                OR: [
+                  { categoryId: { in: affectedCategoryIds } },
+                  { subcategoryId: { in: affectedCategoryIds } },
+                ],
+              },
+            }),
+          ]);
+
+        if (linkedTransactionsCount > 0 || linkedRecurringCount > 0) {
+          throw new BadRequestException(
+            'Category type cannot be changed because it or its subcategories are already in use.',
+          );
+        }
+      }
+
+      if (shouldPropagateTypeToChildren && dto.type) {
+        await tx.category.updateMany({
           where: {
             parentId: id,
             userId,
@@ -138,19 +186,19 @@ export class CategoriesService {
           },
         });
       }
-    }
 
-    const category = await this.prismaService.category.update({
-      where: {
-        id,
-      },
-      data: {
-        name: dto.name,
-        icon: dto.icon,
-        color: dto.color,
-        type: dto.type,
-        ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
-      },
+      return tx.category.update({
+        where: {
+          id,
+        },
+        data: {
+          name: dto.name,
+          icon: dto.icon,
+          color: dto.color,
+          type: dto.type,
+          ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
+        },
+      });
     });
 
     return this.mapCategory(category);
