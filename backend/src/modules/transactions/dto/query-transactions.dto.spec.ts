@@ -28,4 +28,20 @@ describe('QueryTransactionsDto', () => {
 
     expect(limitError?.constraints).toHaveProperty('max');
   });
+
+  it('trims search and normalizes includeFuture booleans safely', async () => {
+    const dtoFalse = plainToInstance(QueryTransactionsDto, {
+      search: '  mercado  ',
+      includeFuture: 'false',
+    });
+    const dtoTrue = plainToInstance(QueryTransactionsDto, {
+      includeFuture: 'true',
+    });
+
+    await expect(validate(dtoFalse)).resolves.toEqual([]);
+    await expect(validate(dtoTrue)).resolves.toEqual([]);
+    expect(dtoFalse.search).toBe('mercado');
+    expect(dtoFalse.includeFuture).toBe(false);
+    expect(dtoTrue.includeFuture).toBe(true);
+  });
 });

@@ -59,8 +59,10 @@ function firstMockArg<T>(mock: jest.Mock): T {
 describe('TransactionsService', () => {
   let prismaService: {
     $transaction: jest.Mock;
+    $queryRaw: jest.Mock;
     category: {
       findFirst: jest.Mock;
+      findMany: jest.Mock;
     };
     creditCard: {
       findFirst: jest.Mock;
@@ -73,6 +75,7 @@ describe('TransactionsService', () => {
       create: jest.Mock;
       findMany: jest.Mock;
       findFirst: jest.Mock;
+      groupBy: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
     };
@@ -200,8 +203,10 @@ describe('TransactionsService', () => {
       $transaction: jest.fn((callback: (tx: typeof prismaService) => unknown) =>
         callback(prismaService),
       ),
+      $queryRaw: jest.fn().mockResolvedValue([]),
       category: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       creditCard: {
         findFirst: jest.fn(),
@@ -214,6 +219,7 @@ describe('TransactionsService', () => {
         create: jest.fn(),
         findMany: jest.fn(),
         findFirst: jest.fn(),
+        groupBy: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
         delete: jest.fn(),
       },
@@ -486,7 +492,7 @@ describe('TransactionsService', () => {
     expect(prismaService.transaction.create).not.toHaveBeenCalled();
   });
 
-  it('lists only transactions from the authenticated user with filters and relations', async () => {
+  it('lists only transactions from the authenticated user with filters, summary and lightweight relations', async () => {
     const startDate = new Date('2026-06-01T00:00:00.000Z');
     const endDate = new Date('2026-06-30T00:00:00.000Z');
 
@@ -494,6 +500,16 @@ describe('TransactionsService', () => {
       transactionWithRelations,
     ]);
     prismaService.transaction.count.mockResolvedValue(1);
+    prismaService.transaction.groupBy.mockResolvedValue([
+      {
+        transactionType: TransactionType.INCOME,
+        _sum: { amount: new Prisma.Decimal('250.00') },
+      },
+      {
+        transactionType: TransactionType.EXPENSE,
+        _sum: { amount: new Prisma.Decimal('100.00') },
+      },
+    ]);
 
     await expect(
       service.findAll(userId, {
@@ -503,11 +519,13 @@ describe('TransactionsService', () => {
         transactionType: TransactionType.EXPENSE,
         startDate,
         endDate,
+        search: 'mercado',
       }),
     ).resolves.toEqual({
       items: [
         expect.objectContaining({
           id: transactionId,
+          installments: [],
         }),
       ],
       meta: {
@@ -516,41 +534,77 @@ describe('TransactionsService', () => {
         limit: 20,
         totalPages: 1,
       },
+      summary: {
+        income: 250,
+        expense: 100,
+        balance: 150,
+      },
     });
 
-    expect(prismaService.transaction.count).toHaveBeenCalledWith({
-      where: {
-        userId,
-        categoryId,
-        subcategoryId: undefined,
-        creditCardId,
-        paymentMethod: PaymentMethod.CREDIT_CARD,
-        transactionType: TransactionType.EXPENSE,
-        purchaseDate: {
-          gte: startDate,
-          lte: endDate,
-        },
+    const expectedWhere = {
+      userId,
+      categoryId,
+      subcategoryId: undefined,
+      creditCardId,
+      paymentMethod: PaymentMethod.CREDIT_CARD,
+      transactionType: TransactionType.EXPENSE,
+      purchaseDate: {
+        gte: startDate,
+        lte: endDate,
       },
+      OR: [
+        { description: { contains: 'mercado', mode: 'insensitive' } },
+        { notes: { contains: 'mercado', mode: 'insensitive' } },
+        { category: { name: { contains: 'mercado', mode: 'insensitive' } } },
+        {
+          subcategory: { name: { contains: 'mercado', mode: 'insensitive' } },
+        },
+        { creditCard: { name: { contains: 'mercado', mode: 'insensitive' } } },
+      ],
+    };
+
+    expect(prismaService.transaction.count).toHaveBeenCalledWith({
+      where: expectedWhere,
     });
 
     expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
-      where: {
-        userId,
-        categoryId,
-        subcategoryId: undefined,
-        creditCardId,
-        paymentMethod: PaymentMethod.CREDIT_CARD,
-        transactionType: TransactionType.EXPENSE,
-        purchaseDate: {
-          gte: startDate,
-          lte: endDate,
-        },
+      where: expectedWhere,
+      include: {
+        category: true,
+        subcategory: true,
+        creditCard: true,
       },
-      include: transactionIncludeExpectation,
       orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
       skip: 0,
       take: 20,
     });
+
+    expect(prismaService.transaction.groupBy).toHaveBeenCalledWith({
+      by: ['transactionType'],
+      where: expectedWhere,
+      _sum: {
+        amount: true,
+      },
+    });
+  });
+
+  it('hides future transactions by default and includes them when includeFuture is true', async () => {
+    prismaService.transaction.findMany.mockResolvedValue([]);
+    prismaService.transaction.count.mockResolvedValue(0);
+    prismaService.transaction.groupBy.mockResolvedValue([]);
+
+    await service.findAll(userId, {});
+    const defaultCall = firstMockArg<{
+      where: { purchaseDate?: { lte?: Date } };
+    }>(prismaService.transaction.findMany);
+    expect(defaultCall.where.purchaseDate?.lte).toBeInstanceOf(Date);
+
+    prismaService.transaction.findMany.mockClear();
+    await service.findAll(userId, { includeFuture: true });
+    const futureCall = firstMockArg<{
+      where: { purchaseDate?: { lte?: Date } };
+    }>(prismaService.transaction.findMany);
+    expect(futureCall.where.purchaseDate).toBeUndefined();
   });
 
   it('applies requested transaction pagination within filters', async () => {
@@ -934,69 +988,62 @@ describe('TransactionsService', () => {
   });
 
   describe('getMonthlyExpensesByCategory', () => {
-    it('aggregates non-credit-card expenses and credit card installments for the requested month', async () => {
+    it('aggregates non-credit-card expenses and credit card installments in the database for the requested month', async () => {
       const foodCategoryId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
       const marketSubcategoryId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
       const deliverySubcategoryId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
       const transportCategoryId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
-      prismaService.transaction.findMany.mockResolvedValue([
+      prismaService.transaction.groupBy.mockResolvedValue([
         {
-          amount: new Prisma.Decimal('150.25'),
-          category: {
-            id: foodCategoryId,
-            name: 'Alimentação',
-            color: '#22c55e',
-            icon: 'utensils',
-          },
-          subcategory: {
-            id: marketSubcategoryId,
-            name: 'Mercado',
-            color: '#16a34a',
-            icon: 'shopping-cart',
-          },
+          categoryId: foodCategoryId,
+          subcategoryId: marketSubcategoryId,
+          _sum: { amount: new Prisma.Decimal('150.25') },
         },
         {
-          amount: new Prisma.Decimal('49.75'),
-          category: {
-            id: foodCategoryId,
-            name: 'Alimentação',
-            color: '#22c55e',
-            icon: 'utensils',
-          },
-          subcategory: null,
+          categoryId: foodCategoryId,
+          subcategoryId: null,
+          _sum: { amount: new Prisma.Decimal('49.75') },
         },
       ]);
 
-      prismaService.installment.findMany.mockResolvedValue([
+      prismaService.$queryRaw.mockResolvedValue([
         {
-          amount: new Prisma.Decimal('100.00'),
-          transaction: {
-            category: {
-              id: foodCategoryId,
-              name: 'Alimentação',
-              color: '#22c55e',
-              icon: 'utensils',
-            },
-            subcategory: {
-              id: deliverySubcategoryId,
-              name: 'Delivery',
-              color: '#84cc16',
-              icon: 'bike',
-            },
-          },
+          category_id: foodCategoryId,
+          subcategory_id: deliverySubcategoryId,
+          total_amount: new Prisma.Decimal('100.00'),
         },
         {
-          amount: new Prisma.Decimal('100.00'),
-          transaction: {
-            category: {
-              id: transportCategoryId,
-              name: 'Transporte',
-              color: '#3b82f6',
-              icon: 'car',
-            },
-            subcategory: null,
-          },
+          category_id: transportCategoryId,
+          subcategory_id: null,
+          total_amount: new Prisma.Decimal('100.00'),
+        },
+      ]);
+
+      prismaService.category.findMany.mockResolvedValue([
+        {
+          id: foodCategoryId,
+          name: 'Alimentação',
+          color: '#22c55e',
+          icon: 'utensils',
+        },
+        {
+          id: marketSubcategoryId,
+          name: 'Mercado',
+          color: '#16a34a',
+          icon: 'shopping-cart',
+        },
+        {
+          id: deliverySubcategoryId,
+          name: 'Delivery',
+          color: '#84cc16',
+          icon: 'bike',
+        },
+        {
+          id: transportCategoryId,
+          name: 'Transporte',
+          color: '#3b82f6',
+          icon: 'car',
         },
       ]);
 
@@ -1005,7 +1052,8 @@ describe('TransactionsService', () => {
         year: 2026,
       });
 
-      expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
+      expect(prismaService.transaction.groupBy).toHaveBeenCalledWith({
+        by: ['categoryId', 'subcategoryId'],
         where: {
           userId,
           transactionType: TransactionType.EXPENSE,
@@ -1017,65 +1065,12 @@ describe('TransactionsService', () => {
             lt: new Date(Date.UTC(2026, 12, 1)),
           },
         },
-        select: {
+        _sum: {
           amount: true,
-          category: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
-              icon: true,
-            },
-          },
-          subcategory: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
-              icon: true,
-            },
-          },
         },
       });
 
-      expect(prismaService.installment.findMany).toHaveBeenCalledWith({
-        where: {
-          userId,
-          invoiceMonth: 12,
-          invoiceYear: 2026,
-          status: {
-            not: InstallmentStatus.CANCELED,
-          },
-          transaction: {
-            userId,
-            transactionType: TransactionType.EXPENSE,
-            paymentMethod: PaymentMethod.CREDIT_CARD,
-          },
-        },
-        select: {
-          amount: true,
-          transaction: {
-            select: {
-              category: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  icon: true,
-                },
-              },
-              subcategory: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  icon: true,
-                },
-              },
-            },
-          },
-        },
-      });
+      expect(prismaService.$queryRaw).toHaveBeenCalledTimes(1);
 
       expect(result).toEqual({
         month: 12,
@@ -1151,8 +1146,8 @@ describe('TransactionsService', () => {
     });
 
     it('returns empty categories and zero total when no expenses exist in the month', async () => {
-      prismaService.transaction.findMany.mockResolvedValue([]);
-      prismaService.installment.findMany.mockResolvedValue([]);
+      prismaService.transaction.groupBy.mockResolvedValue([]);
+      prismaService.$queryRaw.mockResolvedValue([]);
 
       const result = await service.getMonthlyExpensesByCategory(userId, {
         month: 1,
@@ -1171,26 +1166,28 @@ describe('TransactionsService', () => {
       const catId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
       const subId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
-      prismaService.transaction.findMany.mockResolvedValue([
+      prismaService.transaction.groupBy.mockResolvedValue([
         {
-          amount: new Prisma.Decimal('0'),
-          category: { id: catId, name: 'Lazer', color: null, icon: null },
-          subcategory: null,
+          categoryId: catId,
+          subcategoryId: null,
+          _sum: { amount: new Prisma.Decimal('0') },
         },
         {
-          amount: new Prisma.Decimal('50.00'),
-          category: { id: catId, name: 'Lazer', color: null, icon: null },
-          subcategory: null,
+          categoryId: catId,
+          subcategoryId: null,
+          _sum: { amount: new Prisma.Decimal('50.00') },
         },
       ]);
-      prismaService.installment.findMany.mockResolvedValue([
+      prismaService.$queryRaw.mockResolvedValue([
         {
-          amount: new Prisma.Decimal('50.00'),
-          transaction: {
-            category: { id: catId, name: 'Lazer', color: null, icon: null },
-            subcategory: { id: subId, name: 'Zumba', color: null, icon: null },
-          },
+          category_id: catId,
+          subcategory_id: subId,
+          total_amount: new Prisma.Decimal('50.00'),
         },
+      ]);
+      prismaService.category.findMany.mockResolvedValue([
+        { id: catId, name: 'Lazer', color: null, icon: null },
+        { id: subId, name: 'Zumba', color: null, icon: null },
       ]);
 
       const result = await service.getMonthlyExpensesByCategory(userId, {

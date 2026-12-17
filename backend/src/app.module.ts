@@ -7,6 +7,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CreditCardsModule } from './modules/credit-cards/credit-cards.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { HealthModule } from './modules/health/health.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { RecurringTransactionsModule } from './modules/recurring-transactions/recurring-transactions.module';
@@ -51,6 +52,7 @@ function parsePositiveInt(
     AuthModule,
     UsersModule,
     CreditCardsModule,
+    DashboardModule,
     CategoriesModule,
     TransactionsModule,
     InvoicesModule,

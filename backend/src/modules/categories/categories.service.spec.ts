@@ -44,6 +44,7 @@ describe('CategoriesService', () => {
     color: category.color,
     type: category.type,
     parentId: null,
+    transactionsCount: 0,
     createdAt: category.createdAt,
     updatedAt: category.updatedAt,
   };
@@ -131,6 +132,7 @@ describe('CategoriesService', () => {
       color: null,
       type: CategoryType.EXPENSE,
       parentId: 'parent-id',
+      transactionsCount: 0,
       createdAt: subcategory.createdAt,
       updatedAt: subcategory.updatedAt,
     });
@@ -192,16 +194,49 @@ describe('CategoriesService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('lists only categories from the authenticated user', async () => {
-    prismaService.category.findMany.mockResolvedValue([category]);
+  it('lists only categories from the authenticated user with real transaction counts', async () => {
+    const subcategory: Category = {
+      ...category,
+      id: 'sub-id',
+      name: 'Hortifruti',
+      parentId: category.id,
+    };
+    prismaService.category.findMany.mockResolvedValue([
+      {
+        ...category,
+        _count: { transactions: 7, subcategoryTransactions: 0 },
+      },
+      {
+        ...subcategory,
+        _count: { transactions: 0, subcategoryTransactions: 3 },
+      },
+    ]);
 
     await expect(service.findAll(userId)).resolves.toEqual([
-      categoryResponse,
+      {
+        ...categoryResponse,
+        transactionsCount: 7,
+      },
+      {
+        ...categoryResponse,
+        id: 'sub-id',
+        name: 'Hortifruti',
+        parentId: category.id,
+        transactionsCount: 3,
+      },
     ]);
 
     expect(prismaService.category.findMany).toHaveBeenCalledWith({
       where: {
         userId,
+      },
+      include: {
+        _count: {
+          select: {
+            transactions: true,
+            subcategoryTransactions: true,
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -220,6 +255,14 @@ describe('CategoriesService', () => {
       where: {
         id: category.id,
         userId,
+      },
+      include: {
+        _count: {
+          select: {
+            transactions: true,
+            subcategoryTransactions: true,
+          },
+        },
       },
     });
   });
@@ -249,6 +292,14 @@ describe('CategoriesService', () => {
         icon: undefined,
         color: undefined,
         type: undefined,
+      },
+      include: {
+        _count: {
+          select: {
+            transactions: true,
+            subcategoryTransactions: true,
+          },
+        },
       },
     });
   });

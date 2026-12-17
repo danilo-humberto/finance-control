@@ -10,5 +10,6 @@ import { TransactionsService } from './transactions.service';
   imports: [AuthModule, PrismaModule, RecurringTransactionsModule],
   controllers: [TransactionsController],
   providers: [TransactionsService],
+  exports: [TransactionsService],
 })
 export class TransactionsModule {}

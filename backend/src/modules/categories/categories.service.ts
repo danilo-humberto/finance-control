@@ -9,7 +9,25 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
-export type CategoryResponse = Omit<Category, 'userId'>;
+export type CategoryResponse = Omit<Category, 'userId'> & {
+  transactionsCount: number;
+};
+
+type CategoryWithCount = Category & {
+  _count?: {
+    transactions: number;
+    subcategoryTransactions: number;
+  };
+};
+
+const categoryCountInclude = {
+  _count: {
+    select: {
+      transactions: true,
+      subcategoryTransactions: true,
+    },
+  },
+} as const;
 
 @Injectable()
 export class CategoriesService {
@@ -52,6 +70,7 @@ export class CategoriesService {
       where: {
         userId,
       },
+      include: categoryCountInclude,
       orderBy: {
         createdAt: 'desc',
       },
@@ -61,7 +80,13 @@ export class CategoriesService {
   }
 
   async findOne(userId: string, id: string): Promise<CategoryResponse> {
-    const category = await this.findOwnedCategory(userId, id);
+    const category = await this.prismaService.category.findFirst({
+      where: {
+        id,
+        userId,
+      },
+      include: categoryCountInclude,
+    });
 
     if (!category) {
       throw new NotFoundException('Category not found.');
@@ -198,6 +223,7 @@ export class CategoriesService {
           type: dto.type,
           ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
         },
+        include: categoryCountInclude,
       });
     });
 
@@ -272,7 +298,11 @@ export class CategoriesService {
     });
   }
 
-  private mapCategory(category: Category): CategoryResponse {
+  private mapCategory(category: CategoryWithCount): CategoryResponse {
+    const transactionsCount = category.parentId
+      ? (category._count?.subcategoryTransactions ?? 0)
+      : (category._count?.transactions ?? 0);
+
     return {
       id: category.id,
       name: category.name,
@@ -280,6 +310,7 @@ export class CategoriesService {
       color: category.color,
       type: category.type,
       parentId: category.parentId,
+      transactionsCount,
       createdAt: category.createdAt,
       updatedAt: category.updatedAt,
     };

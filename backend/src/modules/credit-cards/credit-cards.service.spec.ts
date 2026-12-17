@@ -18,6 +18,8 @@ describe('CreditCardsService', () => {
     };
     installment: {
       count: jest.Mock;
+      groupBy: jest.Mock;
+      aggregate: jest.Mock;
     };
     recurringTransaction: {
       count: jest.Mock;
@@ -44,6 +46,8 @@ describe('CreditCardsService', () => {
     name: creditCard.name,
     lastFourDigits: creditCard.lastFourDigits,
     limitAmount: 1500,
+    usedLimit: 0,
+    availableLimit: 1500,
     closingDay: creditCard.closingDay,
     dueDay: creditCard.dueDay,
     color: creditCard.color,
@@ -66,6 +70,8 @@ describe('CreditCardsService', () => {
       },
       installment: {
         count: jest.fn().mockResolvedValue(0),
+        groupBy: jest.fn().mockResolvedValue([]),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }),
       },
       recurringTransaction: {
         count: jest.fn().mockResolvedValue(0),
@@ -104,11 +110,23 @@ describe('CreditCardsService', () => {
     });
   });
 
-  it('lists only credit cards from the authenticated user', async () => {
+  it('lists only credit cards from the authenticated user with real used and available limits', async () => {
     prismaService.creditCard.findMany.mockResolvedValue([creditCard]);
+    prismaService.installment.groupBy.mockResolvedValue([
+      {
+        creditCardId: creditCard.id,
+        _sum: {
+          amount: new Prisma.Decimal('425.55'),
+        },
+      },
+    ]);
 
     await expect(service.findAll(userId)).resolves.toEqual([
-      creditCardResponse,
+      {
+        ...creditCardResponse,
+        usedLimit: 425.55,
+        availableLimit: 1074.45,
+      },
     ]);
 
     expect(prismaService.creditCard.findMany).toHaveBeenCalledWith({
@@ -117,6 +135,19 @@ describe('CreditCardsService', () => {
       },
       orderBy: {
         createdAt: 'desc',
+      },
+    });
+    expect(prismaService.installment.groupBy).toHaveBeenCalledWith({
+      by: ['creditCardId'],
+      where: {
+        userId,
+        creditCardId: {
+          not: null,
+        },
+        status: 'OPEN',
+      },
+      _sum: {
+        amount: true,
       },
     });
   });

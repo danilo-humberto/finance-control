@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { CreditCard } from '@prisma/client';
+import { InstallmentStatus, Prisma, type CreditCard } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCreditCardDto } from './dto/create-credit-card.dto';
@@ -11,6 +11,8 @@ import { UpdateCreditCardDto } from './dto/update-credit-card.dto';
 
 export type CreditCardResponse = Omit<CreditCard, 'limitAmount' | 'userId'> & {
   limitAmount: number;
+  usedLimit: number;
+  availableLimit: number;
 };
 
 @Injectable()
@@ -34,30 +36,75 @@ export class CreditCardsService {
       },
     });
 
-    return this.mapCreditCard(creditCard);
+    return this.mapCreditCard(creditCard, new Prisma.Decimal(0));
   }
 
   async findAll(userId: string): Promise<CreditCardResponse[]> {
-    const creditCards = await this.prismaService.creditCard.findMany({
-      where: {
-        userId,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+    const [creditCards, openInstallmentsByCard] = await Promise.all([
+      this.prismaService.creditCard.findMany({
+        where: {
+          userId,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+      this.prismaService.installment.groupBy({
+        by: ['creditCardId'],
+        where: {
+          userId,
+          creditCardId: {
+            not: null,
+          },
+          status: InstallmentStatus.OPEN,
+        },
+        _sum: {
+          amount: true,
+        },
+      }),
+    ]);
 
-    return creditCards.map((creditCard) => this.mapCreditCard(creditCard));
+    const usedLimitMap = new Map<string, Prisma.Decimal>();
+    for (const row of openInstallmentsByCard) {
+      if (row.creditCardId) {
+        usedLimitMap.set(
+          row.creditCardId,
+          row._sum.amount ?? new Prisma.Decimal(0),
+        );
+      }
+    }
+
+    return creditCards.map((creditCard) =>
+      this.mapCreditCard(
+        creditCard,
+        usedLimitMap.get(creditCard.id) ?? new Prisma.Decimal(0),
+      ),
+    );
   }
 
   async findOne(userId: string, id: string): Promise<CreditCardResponse> {
-    const creditCard = await this.findOwnedCreditCard(userId, id);
+    const [creditCard, openAggregate] = await Promise.all([
+      this.findOwnedCreditCard(userId, id),
+      this.prismaService.installment.aggregate({
+        where: {
+          userId,
+          creditCardId: id,
+          status: InstallmentStatus.OPEN,
+        },
+        _sum: {
+          amount: true,
+        },
+      }),
+    ]);
 
     if (!creditCard) {
       throw new NotFoundException('Credit card not found.');
     }
 
-    return this.mapCreditCard(creditCard);
+    return this.mapCreditCard(
+      creditCard,
+      openAggregate._sum.amount ?? new Prisma.Decimal(0),
+    );
   }
 
   async update(
@@ -65,7 +112,7 @@ export class CreditCardsService {
     id: string,
     dto: UpdateCreditCardDto,
   ): Promise<CreditCardResponse> {
-    await this.findOne(userId, id);
+    const existing = await this.findOne(userId, id);
 
     const creditCard = await this.prismaService.creditCard.update({
       where: {
@@ -82,7 +129,7 @@ export class CreditCardsService {
       },
     });
 
-    return this.mapCreditCard(creditCard);
+    return this.mapCreditCard(creditCard, new Prisma.Decimal(existing.usedLimit));
   }
 
   async remove(userId: string, id: string): Promise<CreditCardResponse> {
@@ -113,7 +160,7 @@ export class CreditCardsService {
       },
     });
 
-    return this.mapCreditCard(creditCard);
+    return this.mapCreditCard(creditCard, new Prisma.Decimal(0));
   }
 
   private findOwnedCreditCard(
@@ -128,12 +175,26 @@ export class CreditCardsService {
     });
   }
 
-  private mapCreditCard(creditCard: CreditCard): CreditCardResponse {
+  private mapCreditCard(
+    creditCard: CreditCard,
+    usedLimitDecimal: Prisma.Decimal,
+  ): CreditCardResponse {
+    const limitDecimal = creditCard.limitAmount;
+    const roundedUsed = usedLimitDecimal.toDecimalPlaces(
+      2,
+      Prisma.Decimal.ROUND_HALF_UP,
+    );
+    const availableDecimal = limitDecimal
+      .minus(roundedUsed)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+
     return {
       id: creditCard.id,
       name: creditCard.name,
       lastFourDigits: creditCard.lastFourDigits,
-      limitAmount: creditCard.limitAmount.toNumber(),
+      limitAmount: limitDecimal.toNumber(),
+      usedLimit: roundedUsed.toNumber(),
+      availableLimit: availableDecimal.toNumber(),
       closingDay: creditCard.closingDay,
       dueDay: creditCard.dueDay,
       color: creditCard.color,

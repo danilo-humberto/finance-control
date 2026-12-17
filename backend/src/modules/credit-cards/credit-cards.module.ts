@@ -9,5 +9,6 @@ import { CreditCardsService } from './credit-cards.service';
   imports: [AuthModule, PrismaModule],
   controllers: [CreditCardsController],
   providers: [CreditCardsService],
+  exports: [CreditCardsService],
 })
 export class CreditCardsModule {}

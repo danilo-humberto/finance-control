@@ -1,14 +1,19 @@
 import { PaymentMethod, TransactionType } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsInt,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
+
+import { TransformBoolean } from '../../../common/validation/transform-boolean.decorator';
 
 export class QueryTransactionsDto {
   @IsUUID()
@@ -30,6 +35,19 @@ export class QueryTransactionsDto {
   @IsEnum(TransactionType)
   @IsOptional()
   transactionType?: TransactionType;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  search?: string;
+
+  @TransformBoolean()
+  @IsBoolean()
+  @IsOptional()
+  includeFuture?: boolean;
 
   @Type(() => Date)
   @IsDate()

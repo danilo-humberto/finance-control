@@ -33,10 +33,13 @@ type InstallmentResponse = Omit<Installment, 'amount' | 'userId'> & {
   amount: number;
 };
 
-type TransactionWithRelations = Transaction & {
+type TransactionListWithRelations = Transaction & {
   category: Category;
   subcategory: Category | null;
   creditCard: CreditCard | null;
+};
+
+type TransactionWithRelations = TransactionListWithRelations & {
   installments: Installment[];
 };
 
@@ -48,6 +51,12 @@ export type TransactionResponse = Omit<Transaction, 'amount' | 'userId'> & {
   installments: InstallmentResponse[];
 };
 
+export type TransactionsSummaryResponse = {
+  income: number;
+  expense: number;
+  balance: number;
+};
+
 export type PaginatedTransactionsResponse = {
   items: TransactionResponse[];
   meta: {
@@ -56,6 +65,7 @@ export type PaginatedTransactionsResponse = {
     limit: number;
     totalPages: number;
   };
+  summary: TransactionsSummaryResponse;
 };
 
 export type MonthlySubcategoryExpenseResponse = {
@@ -111,11 +121,23 @@ type CategoryGroupAccumulator = {
   subcategories: Map<string, SubcategoryGroupAccumulator>;
 };
 
+type GroupedCategoryExpenseRow = {
+  category_id: string;
+  subcategory_id: string | null;
+  total_amount: Prisma.Decimal | string | number | null;
+};
+
 const NO_SUBCATEGORY_KEY = '__none__';
 const NO_SUBCATEGORY_LABEL = 'Sem subcategoria';
 
 @Injectable()
 export class TransactionsService {
+  private readonly transactionListInclude = {
+    category: true,
+    subcategory: true,
+    creditCard: true,
+  } satisfies Prisma.TransactionInclude;
+
   private readonly transactionInclude = {
     category: true,
     subcategory: true,
@@ -221,6 +243,8 @@ export class TransactionsService {
     userId: string,
     query: QueryTransactionsDto,
   ): Promise<PaginatedTransactionsResponse> {
+    const today = getBusinessDateParts();
+
     if (query.endDate) {
       await this.recurringTransactionsService?.ensureMaterializedThrough(
         userId,
@@ -228,7 +252,6 @@ export class TransactionsService {
         query.endDate.getUTCMonth() + 1,
       );
     } else {
-      const today = getBusinessDateParts();
       await this.recurringTransactionsService?.ensureMaterializedThrough(
         userId,
         today.year,
@@ -248,37 +271,90 @@ export class TransactionsService {
       transactionType: query.transactionType,
     };
 
-    if (query.startDate || query.endDate) {
+    const effectiveEndDate =
+      query.endDate ??
+      (query.includeFuture
+        ? undefined
+        : new Date(Date.UTC(today.year, today.month - 1, today.day, 23, 59, 59, 999)));
+
+    if (query.startDate || effectiveEndDate) {
       where.purchaseDate = {
         gte: query.startDate,
-        lte: query.endDate,
+        lte: effectiveEndDate,
       };
     }
 
-    const [total, transactions] = await Promise.all([
-      this.prismaService.transaction.count({
-        where: {
-          ...where,
+    const normalizedSearch = query.search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { description: { contains: normalizedSearch, mode: 'insensitive' } },
+        { notes: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          category: {
+            name: { contains: normalizedSearch, mode: 'insensitive' },
+          },
         },
+        {
+          subcategory: {
+            name: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+        {
+          creditCard: {
+            name: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+      ];
+    }
+
+    const [total, transactions, groupedTotals] = await Promise.all([
+      this.prismaService.transaction.count({
+        where,
       }),
       this.prismaService.transaction.findMany({
-        where: {
-          ...where,
-        },
-        include: this.transactionInclude,
+        where,
+        include: this.transactionListInclude,
         orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
         skip,
         take: limit,
       }),
+      this.prismaService.transaction.groupBy({
+        by: ['transactionType'],
+        where,
+        _sum: {
+          amount: true,
+        },
+      }),
     ]);
 
+    let incomeDecimal = new Prisma.Decimal(0);
+    let expenseDecimal = new Prisma.Decimal(0);
+
+    for (const row of groupedTotals) {
+      const sum = row._sum.amount ?? new Prisma.Decimal(0);
+      if (row.transactionType === TransactionType.INCOME) {
+        incomeDecimal = incomeDecimal.plus(sum);
+      } else if (row.transactionType === TransactionType.EXPENSE) {
+        expenseDecimal = expenseDecimal.plus(sum);
+      }
+    }
+
+    const balanceDecimal = incomeDecimal.minus(expenseDecimal);
+
     return {
-      items: transactions.map((transaction) => this.mapTransaction(transaction)),
+      items: transactions.map((transaction) =>
+        this.mapTransactionListItem(transaction),
+      ),
       meta: {
         total,
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+      },
+      summary: {
+        income: this.decimalToRoundedNumber(incomeDecimal),
+        expense: this.decimalToRoundedNumber(expenseDecimal),
+        balance: this.decimalToRoundedNumber(balanceDecimal),
       },
     };
   }
@@ -300,8 +376,9 @@ export class TransactionsService {
     const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
     const startOfNextMonth = new Date(Date.UTC(year, month, 1));
 
-    const [nonCardExpenses, cardInstallments] = await Promise.all([
-      this.prismaService.transaction.findMany({
+    const [nonCardGrouped, cardInstallmentsGrouped] = await Promise.all([
+      this.prismaService.transaction.groupBy({
+        by: ['categoryId', 'subcategoryId'],
         where: {
           userId,
           transactionType: TransactionType.EXPENSE,
@@ -313,65 +390,63 @@ export class TransactionsService {
             lt: startOfNextMonth,
           },
         },
-        select: {
+        _sum: {
           amount: true,
-          category: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
-              icon: true,
-            },
-          },
-          subcategory: {
-            select: {
-              id: true,
-              name: true,
-              color: true,
-              icon: true,
-            },
-          },
         },
       }),
-      this.prismaService.installment.findMany({
-        where: {
-          userId,
-          invoiceMonth: month,
-          invoiceYear: year,
-          status: {
-            not: InstallmentStatus.CANCELED,
-          },
-          transaction: {
-            userId,
-            transactionType: TransactionType.EXPENSE,
-            paymentMethod: PaymentMethod.CREDIT_CARD,
-          },
-        },
-        select: {
-          amount: true,
-          transaction: {
-            select: {
-              category: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  icon: true,
-                },
-              },
-              subcategory: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  icon: true,
-                },
-              },
-            },
-          },
-        },
-      }),
+      this.prismaService.$queryRaw<GroupedCategoryExpenseRow[]>(Prisma.sql`
+        SELECT
+          t.category_id,
+          t.subcategory_id,
+          SUM(i.amount) AS total_amount
+        FROM installments i
+        INNER JOIN transactions t ON t.id = i.transaction_id
+        WHERE i.user_id = CAST(${userId} AS uuid)
+          AND i.invoice_month = ${month}
+          AND i.invoice_year = ${year}
+          AND i.status <> 'CANCELED'::installment_status
+          AND t.user_id = CAST(${userId} AS uuid)
+          AND t.transaction_type = 'EXPENSE'::transaction_type
+          AND t.payment_method = 'CREDIT_CARD'::payment_method
+        GROUP BY t.category_id, t.subcategory_id
+      `),
     ]);
+
+    const categoryIdsToLoad = new Set<string>();
+    for (const row of nonCardGrouped) {
+      categoryIdsToLoad.add(row.categoryId);
+      if (row.subcategoryId) {
+        categoryIdsToLoad.add(row.subcategoryId);
+      }
+    }
+    for (const row of cardInstallmentsGrouped) {
+      categoryIdsToLoad.add(row.category_id);
+      if (row.subcategory_id) {
+        categoryIdsToLoad.add(row.subcategory_id);
+      }
+    }
+
+    const categoriesList =
+      categoryIdsToLoad.size > 0
+        ? await this.prismaService.category.findMany({
+            where: {
+              userId,
+              id: {
+                in: Array.from(categoryIdsToLoad),
+              },
+            },
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              icon: true,
+            },
+          })
+        : [];
+
+    const categoryMap = new Map<string, CategorySummaryPick>(
+      categoriesList.map((item) => [item.id, item]),
+    );
 
     const categoryGroups = new Map<string, CategoryGroupAccumulator>();
     let totalDecimal = new Prisma.Decimal(0);
@@ -419,16 +494,30 @@ export class TransactionsService {
       subcategoryGroup.amount = subcategoryGroup.amount.plus(amount);
     };
 
-    for (const expense of nonCardExpenses) {
-      accumulateExpense(expense.amount, expense.category, expense.subcategory);
+    for (const row of nonCardGrouped) {
+      const category = categoryMap.get(row.categoryId);
+      if (!category || !row._sum.amount) {
+        continue;
+      }
+      const subcategory = row.subcategoryId
+        ? (categoryMap.get(row.subcategoryId) ?? null)
+        : null;
+      accumulateExpense(row._sum.amount, category, subcategory);
     }
 
-    for (const installment of cardInstallments) {
-      accumulateExpense(
-        installment.amount,
-        installment.transaction.category,
-        installment.transaction.subcategory,
-      );
+    for (const row of cardInstallmentsGrouped) {
+      const category = categoryMap.get(row.category_id);
+      if (!category || row.total_amount === null || row.total_amount === undefined) {
+        continue;
+      }
+      const amountDecimal =
+        row.total_amount instanceof Prisma.Decimal
+          ? row.total_amount
+          : new Prisma.Decimal(row.total_amount);
+      const subcategory = row.subcategory_id
+        ? (categoryMap.get(row.subcategory_id) ?? null)
+        : null;
+      accumulateExpense(amountDecimal, category, subcategory);
     }
 
     const categories: MonthlyCategoryExpenseResponse[] = Array.from(
@@ -710,25 +799,6 @@ export class TransactionsService {
     });
   }
 
-  private async ensureTransactionBelongsToUser(
-    userId: string,
-    id: string,
-  ): Promise<void> {
-    const transaction = await this.prismaService.transaction.findFirst({
-      where: {
-        id,
-        userId,
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (!transaction) {
-      throw new NotFoundException('Transaction not found.');
-    }
-  }
-
   private async ensureCategoryMatchesTransaction(
     userId: string,
     categoryId: string,
@@ -900,6 +970,35 @@ export class TransactionsService {
       2,
       Prisma.Decimal.ROUND_HALF_UP,
     );
+  }
+
+  private mapTransactionListItem(
+    transaction: TransactionListWithRelations,
+  ): TransactionResponse {
+    return {
+      id: transaction.id,
+      creditCardId: transaction.creditCardId,
+      categoryId: transaction.categoryId,
+      subcategoryId: transaction.subcategoryId,
+      recurringTransactionId: transaction.recurringTransactionId,
+      description: transaction.description,
+      amount: this.decimalToNumber(transaction.amount),
+      transactionType: transaction.transactionType,
+      paymentMethod: transaction.paymentMethod,
+      purchaseDate: transaction.purchaseDate,
+      installmentsCount: transaction.installmentsCount,
+      invoiceStartMonth: transaction.invoiceStartMonth,
+      invoiceStartYear: transaction.invoiceStartYear,
+      notes: transaction.notes,
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+      category: this.mapCategory(transaction.category),
+      subcategory: transaction.subcategory
+        ? this.mapCategory(transaction.subcategory)
+        : null,
+      creditCard: this.mapCreditCard(transaction.creditCard),
+      installments: [],
+    };
   }
 
   private mapTransaction(
