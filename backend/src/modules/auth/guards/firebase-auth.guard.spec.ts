@@ -1,5 +1,5 @@
 import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
-import type { User } from '@prisma/client';
+import { Prisma, type User } from '@prisma/client';
 
 import type { PrismaService } from '../../../prisma/prisma.service';
 import type { FirebaseAdminService } from '../firebase-admin.service';
@@ -28,7 +28,7 @@ describe('FirebaseAuthGuard', () => {
   let prismaService: {
     user: {
       findUnique: jest.Mock;
-      create: jest.Mock;
+      upsert: jest.Mock;
       update: jest.Mock;
     };
   };
@@ -51,7 +51,7 @@ describe('FirebaseAuthGuard', () => {
     prismaService = {
       user: {
         findUnique: jest.fn(),
-        create: jest.fn(),
+        upsert: jest.fn(),
         update: jest.fn(),
       },
     };
@@ -119,19 +119,13 @@ describe('FirebaseAuthGuard', () => {
     expect(firebaseAdminService.verifyIdToken).toHaveBeenCalledWith(
       'valid-token',
     );
-    expect(jest.mocked(console.log)).toHaveBeenCalledWith(
-      '[AuthGuard] Authorization header received',
-      {
-        hasHeader: true,
-        headerPrefix: 'Bearer val',
-      },
-    );
+    expect(console.log).not.toHaveBeenCalled();
     expect(prismaService.user.findUnique).toHaveBeenCalledWith({
       where: {
         firebaseUid: user.firebaseUid,
       },
     });
-    expect(prismaService.user.create).not.toHaveBeenCalled();
+    expect(prismaService.user.upsert).not.toHaveBeenCalled();
     expect(prismaService.user.update).not.toHaveBeenCalled();
     expect(request.user).toEqual(user);
   });
@@ -244,7 +238,7 @@ describe('FirebaseAuthGuard', () => {
     expect(request.user).toEqual(updatedUser);
   });
 
-  it('creates and attaches the user when the firebase uid is unknown', async () => {
+  it('creates and attaches the user via upsert when the firebase uid is unknown', async () => {
     const request: RequestStub = {
       headers: {
         authorization: 'Bearer valid-token',
@@ -258,18 +252,55 @@ describe('FirebaseAuthGuard', () => {
       picture: user.photoUrl,
     });
     prismaService.user.findUnique.mockResolvedValue(null);
-    prismaService.user.create.mockResolvedValue(user);
+    prismaService.user.upsert.mockResolvedValue(user);
 
     await expect(guard.canActivate(createContext(request))).resolves.toBe(true);
 
-    expect(prismaService.user.create).toHaveBeenCalledWith({
-      data: {
+    expect(prismaService.user.upsert).toHaveBeenCalledWith({
+      where: {
+        firebaseUid: user.firebaseUid,
+      },
+      update: {
+        email: user.email,
+        name: user.name,
+        photoUrl: user.photoUrl,
+      },
+      create: {
         firebaseUid: user.firebaseUid,
         email: user.email,
         name: user.name,
         photoUrl: user.photoUrl,
       },
     });
+    expect(request.user).toEqual(user);
+  });
+
+  it('recovers from concurrent first-login P2002 race condition by re-fetching user', async () => {
+    const request: RequestStub = {
+      headers: {
+        authorization: 'Bearer valid-token',
+      },
+    };
+
+    firebaseAdminService.verifyIdToken.mockResolvedValue({
+      uid: user.firebaseUid,
+      email: user.email,
+      name: user.name,
+      picture: user.photoUrl,
+    });
+    prismaService.user.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(user);
+    prismaService.user.upsert.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+      }),
+    );
+
+    await expect(guard.canActivate(createContext(request))).resolves.toBe(true);
+
+    expect(prismaService.user.findUnique).toHaveBeenCalledTimes(2);
     expect(request.user).toEqual(user);
   });
 
@@ -289,6 +320,6 @@ describe('FirebaseAuthGuard', () => {
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
-    expect(prismaService.user.create).not.toHaveBeenCalled();
+    expect(prismaService.user.upsert).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 
 import { AppModule } from './app.module';
 import {
@@ -21,12 +23,16 @@ function parsePort(value: string | undefined): number {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
   const allowedOrigins = parseCorsOrigins(
     configService.get<string>('CORS_ORIGIN'),
     DEFAULT_CORS_ORIGINS,
   );
+
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.enableShutdownHooks();
 
   app.enableCors({
     credentials: true,

@@ -5,6 +5,7 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 export type StandardErrorResponse = {
   statusCode: number;
@@ -42,6 +43,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
     exception: unknown,
     path: string,
   ): StandardErrorResponse {
+    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      const mappedPrismaError = this.mapPrismaKnownError(exception, path);
+
+      if (mappedPrismaError) {
+        return mappedPrismaError;
+      }
+    }
+
     if (!(exception instanceof HttpException)) {
       this.logUnhandledException(exception, path);
 
@@ -124,6 +133,50 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message,
       ...(details && details.length > 0 ? { details } : {}),
     };
+  }
+
+  private mapPrismaKnownError(
+    exception: Prisma.PrismaClientKnownRequestError,
+    path: string,
+  ): StandardErrorResponse | null {
+    const timestamp = new Date().toISOString();
+
+    switch (exception.code) {
+      case 'P2002':
+        return {
+          statusCode: HttpStatus.CONFLICT,
+          code: 'CONFLICT',
+          message: 'A record with these unique values already exists.',
+          timestamp,
+          path,
+        };
+      case 'P2003':
+        return {
+          statusCode: HttpStatus.CONFLICT,
+          code: 'CONFLICT',
+          message: 'Operation violates a related record constraint.',
+          timestamp,
+          path,
+        };
+      case 'P2023':
+        return {
+          statusCode: HttpStatus.BAD_REQUEST,
+          code: 'BAD_REQUEST',
+          message: 'Invalid identifier or data format.',
+          timestamp,
+          path,
+        };
+      case 'P2025':
+        return {
+          statusCode: HttpStatus.NOT_FOUND,
+          code: 'NOT_FOUND',
+          message: 'Requested resource was not found.',
+          timestamp,
+          path,
+        };
+      default:
+        return null;
+    }
   }
 
   private getMessage(

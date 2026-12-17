@@ -10,8 +10,15 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
+
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_MONETARY_AMOUNT,
+  MAX_NOTES_LENGTH,
+} from '../../../common/validation/validation.constants';
 
 export class CreateRecurringTransactionDto {
   @IsUUID()
@@ -27,11 +34,13 @@ export class CreateRecurringTransactionDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_DESCRIPTION_LENGTH)
   description!: string;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
+  @Max(MAX_MONETARY_AMOUNT)
   amount!: number;
 
   @IsEnum(TransactionType)
@@ -58,6 +67,7 @@ export class CreateRecurringTransactionDto {
   endDate?: Date;
 
   @IsString()
+  @MaxLength(MAX_NOTES_LENGTH)
   @IsOptional()
   notes?: string;
 }

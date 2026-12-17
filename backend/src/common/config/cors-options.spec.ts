@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+
 import { createCorsOriginValidator, parseCorsOrigins } from './cors-options';
 
 describe('parseCorsOrigins', () => {
@@ -33,11 +35,11 @@ describe('createCorsOriginValidator', () => {
     });
   });
 
-  it('blocks origins that are not configured', () => {
+  it('blocks origins that are not configured with ForbiddenException', () => {
     const validator = createCorsOriginValidator(['https://app.example.com']);
 
     validator('https://evil.example.com', (error, origin) => {
-      expect(error).toBeInstanceOf(Error);
+      expect(error).toBeInstanceOf(ForbiddenException);
       expect(origin).toBeUndefined();
     });
   });

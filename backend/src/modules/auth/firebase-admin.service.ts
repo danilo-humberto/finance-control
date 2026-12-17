@@ -5,16 +5,46 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 
 @Injectable()
 export class FirebaseAdminService {
+  private firebaseAppPromise: Promise<App> | null = null;
+
   constructor(private readonly configService: ConfigService) {}
 
   async verifyIdToken(token: string): Promise<DecodedIdToken> {
     const firebaseApp = await this.getFirebaseApp();
     const { getAuth } = await import('firebase-admin/auth');
 
-    return getAuth(firebaseApp).verifyIdToken(token);
+    return getAuth(firebaseApp).verifyIdToken(token, this.shouldCheckRevoked());
   }
 
-  private async getFirebaseApp(): Promise<App> {
+  private shouldCheckRevoked(): boolean {
+    const configured = this.configService
+      .get<string>('FIREBASE_CHECK_REVOKED')
+      ?.trim()
+      .toLowerCase();
+
+    if (configured === 'true') {
+      return true;
+    }
+
+    if (configured === 'false') {
+      return false;
+    }
+
+    return this.configService.get<string>('NODE_ENV') === 'production';
+  }
+
+  private getFirebaseApp(): Promise<App> {
+    if (!this.firebaseAppPromise) {
+      this.firebaseAppPromise = this.initializeFirebaseApp().catch((error) => {
+        this.firebaseAppPromise = null;
+        throw error;
+      });
+    }
+
+    return this.firebaseAppPromise;
+  }
+
+  private async initializeFirebaseApp(): Promise<App> {
     const emulatorProjectId = this.getEmulatorProjectId();
     const firebaseConfig = emulatorProjectId ? null : this.getFirebaseConfig();
     const { cert, getApp, getApps, initializeApp } = await import(

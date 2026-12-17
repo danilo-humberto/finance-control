@@ -5,13 +5,22 @@ import {
   IsDate,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
+
+import { TransformBoolean } from '../../../common/validation/transform-boolean.decorator';
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_MONETARY_AMOUNT,
+  MAX_NOTES_LENGTH,
+} from '../../../common/validation/validation.constants';
 
 export class UpdateRecurringTransactionDto {
   @IsUUID()
@@ -27,12 +36,15 @@ export class UpdateRecurringTransactionDto {
   subcategoryId?: string | null;
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_DESCRIPTION_LENGTH)
   @IsOptional()
   description?: string;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
+  @Max(MAX_MONETARY_AMOUNT)
   @IsOptional()
   amount?: number;
 
@@ -61,11 +73,13 @@ export class UpdateRecurringTransactionDto {
   @IsOptional()
   endDate?: Date;
 
+  @TransformBoolean()
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
 
   @IsString()
+  @MaxLength(MAX_NOTES_LENGTH)
   @IsOptional()
   notes?: string;
 }

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UseGuards,
@@ -37,7 +38,7 @@ export class CategoriesController {
   @Get(':id')
   findOne(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CategoryResponse> {
     return this.categoriesService.findOne(user.id, id);
   }
@@ -45,7 +46,7 @@ export class CategoriesController {
   @Patch(':id')
   update(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCategoryDto,
   ): Promise<CategoryResponse> {
     return this.categoriesService.update(user.id, id, dto);
@@ -54,7 +55,7 @@ export class CategoriesController {
   @Delete(':id')
   remove(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CategoryResponse> {
     return this.categoriesService.remove(user.id, id);
   }

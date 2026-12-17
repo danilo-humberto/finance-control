@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import {
   HttpExceptionFilter,
@@ -137,6 +138,106 @@ describe('HttpExceptionFilter', () => {
         statusCode: 500,
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal server error.',
+      }) as StandardErrorResponse,
+    );
+  });
+
+  it('maps Prisma P2002 unique constraint error to 409 Conflict', () => {
+    const { json, host, status } = createArgumentsHost('/users');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on email',
+      { code: 'P2002', clientVersion: '6.19.3' },
+    );
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(409);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'A record with these unique values already exists.',
+        path: '/users',
+      }) as StandardErrorResponse,
+    );
+  });
+
+  it('maps Prisma P2003 foreign key constraint error to 409 Conflict', () => {
+    const { json, host, status } = createArgumentsHost('/credit-cards/1');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Foreign key constraint failed',
+      { code: 'P2003', clientVersion: '6.19.3' },
+    );
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(409);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'Operation violates a related record constraint.',
+        path: '/credit-cards/1',
+      }) as StandardErrorResponse,
+    );
+  });
+
+  it('maps Prisma P2023 invalid format error to 400 Bad Request', () => {
+    const { json, host, status } = createArgumentsHost('/categories/bad');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Inconsistent column data: Error creating UUID',
+      { code: 'P2023', clientVersion: '6.19.3' },
+    );
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 400,
+        code: 'BAD_REQUEST',
+        message: 'Invalid identifier or data format.',
+        path: '/categories/bad',
+      }) as StandardErrorResponse,
+    );
+  });
+
+  it('maps Prisma P2025 not found error to 404 Not Found', () => {
+    const { json, host, status } = createArgumentsHost('/transactions/1');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Record to delete does not exist.',
+      { code: 'P2025', clientVersion: '6.19.3' },
+    );
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Requested resource was not found.',
+        path: '/transactions/1',
+      }) as StandardErrorResponse,
+    );
+  });
+
+  it('falls back to 500 without exposing internals for unmapped Prisma error codes', () => {
+    const { json, host, status } = createArgumentsHost('/transactions');
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Can not reach database server',
+      { code: 'P1001', clientVersion: '6.19.3' },
+    );
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 500,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+        path: '/transactions',
       }) as StandardErrorResponse,
     );
   });

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UseGuards,
@@ -40,7 +41,7 @@ export class CreditCardsController {
   @Get(':id')
   findOne(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CreditCardResponse> {
     return this.creditCardsService.findOne(user.id, id);
   }
@@ -48,7 +49,7 @@ export class CreditCardsController {
   @Patch(':id')
   update(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCreditCardDto,
   ): Promise<CreditCardResponse> {
     return this.creditCardsService.update(user.id, id, dto);
@@ -57,7 +58,7 @@ export class CreditCardsController {
   @Delete(':id')
   remove(
     @CurrentUser() user: User,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CreditCardResponse> {
     return this.creditCardsService.remove(user.id, id);
   }

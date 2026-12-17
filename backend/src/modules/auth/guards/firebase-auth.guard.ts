@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { User } from '@prisma/client';
+import { Prisma, type User } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FirebaseAdminService } from '../firebase-admin.service';
@@ -99,15 +99,6 @@ export class FirebaseAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const authorizationHeader = getAuthorizationHeader(request);
-
-    console.log('[AuthGuard] Authorization header received', {
-      hasHeader: Boolean(
-        request.headers?.authorization ?? request.headers?.Authorization,
-      ),
-      headerPrefix: authorizationHeader?.slice(0, 10),
-    });
-
     const token = extractBearerToken(request);
 
     if (!token) {
@@ -187,14 +178,44 @@ export class FirebaseAuthGuard implements CanActivate {
       );
     }
 
-    return this.prismaService.user.create({
-      data: {
-        firebaseUid: params.firebaseUid,
-        email: params.email,
-        name: params.name ?? null,
-        photoUrl: params.photoUrl ?? null,
-      },
-    });
+    try {
+      return await this.prismaService.user.upsert({
+        where: {
+          firebaseUid: params.firebaseUid,
+        },
+        update: {
+          email: params.email,
+          ...(params.name ? { name: params.name } : {}),
+          ...(params.photoUrl ? { photoUrl: params.photoUrl } : {}),
+        },
+        create: {
+          firebaseUid: params.firebaseUid,
+          email: params.email,
+          name: params.name ?? null,
+          photoUrl: params.photoUrl ?? null,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const concurrentUser = await this.prismaService.user.findUnique({
+          where: {
+            firebaseUid: params.firebaseUid,
+          },
+        });
+
+        if (concurrentUser) {
+          return this.updateExistingUserFromFirebaseClaims(
+            concurrentUser,
+            params,
+          );
+        }
+      }
+
+      throw error;
+    }
   }
 
   private async updateExistingUserFromFirebaseClaims(

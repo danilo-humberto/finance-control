@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { CustomOrigin } from '@nestjs/common/interfaces/external/cors-options.interface';
 
 export function parseCorsOrigins(
@@ -21,6 +22,6 @@ export function createCorsOriginValidator(
       return;
     }
 
-    callback(new Error('Not allowed by CORS'));
+    callback(new ForbiddenException('Not allowed by CORS.'));
   };
 }

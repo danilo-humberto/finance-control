@@ -7,9 +7,16 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
+import { TransformBoolean } from '../../../common/validation/transform-boolean.decorator';
+import {
+  MAX_COLOR_LENGTH,
+  MAX_LAST_FOUR_DIGITS_LENGTH,
+  MAX_NAME_LENGTH,
+} from '../../../common/validation/validation.constants';
 import {
   MAX_CREDIT_CARD_LIMIT_AMOUNT,
   MIN_CREDIT_CARD_LIMIT_AMOUNT,
@@ -18,9 +25,11 @@ import {
 export class CreateCreditCardDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_NAME_LENGTH)
   name!: string;
 
   @IsString()
+  @MaxLength(MAX_LAST_FOUR_DIGITS_LENGTH)
   @IsOptional()
   lastFourDigits?: string;
 
@@ -43,9 +52,11 @@ export class CreateCreditCardDto {
   dueDay!: number;
 
   @IsString()
+  @MaxLength(MAX_COLOR_LENGTH)
   @IsOptional()
   color?: string;
 
+  @TransformBoolean()
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
