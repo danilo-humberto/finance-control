@@ -64,6 +64,13 @@ export type PayInvoiceResponse = {
   paidCount: number;
 };
 
+export type ReopenInvoiceResponse = {
+  month: number;
+  year: number;
+  creditCardId: string | null;
+  reopenedCount: number;
+};
+
 @Injectable()
 export class InvoicesService {
   private readonly installmentInclude = {
@@ -162,6 +169,35 @@ export class InvoicesService {
       year: dto.year,
       creditCardId: dto.creditCardId ?? null,
       paidCount: result.count,
+    };
+  }
+
+  async reopenInvoice(
+    userId: string,
+    dto: PayInvoiceDto,
+  ): Promise<ReopenInvoiceResponse> {
+    if (dto.creditCardId) {
+      await this.ensureCreditCardBelongsToUser(userId, dto.creditCardId);
+    }
+
+    const result = await this.prismaService.installment.updateMany({
+      where: {
+        userId,
+        invoiceMonth: dto.month,
+        invoiceYear: dto.year,
+        creditCardId: dto.creditCardId ?? undefined,
+        status: InstallmentStatus.PAID,
+      },
+      data: {
+        status: InstallmentStatus.OPEN,
+      },
+    });
+
+    return {
+      month: dto.month,
+      year: dto.year,
+      creditCardId: dto.creditCardId ?? null,
+      reopenedCount: result.count,
     };
   }
 

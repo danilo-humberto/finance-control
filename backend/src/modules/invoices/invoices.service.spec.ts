@@ -382,4 +382,34 @@ describe('InvoicesService', () => {
       },
     });
   });
+
+  it('reopens all paid installments in an invoice', async () => {
+    prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
+    prismaService.installment.updateMany.mockResolvedValue({ count: 3 });
+
+    const result = await service.reopenInvoice(userId, {
+      month: 7,
+      year: 2026,
+      creditCardId,
+    });
+
+    expect(result).toEqual({
+      month: 7,
+      year: 2026,
+      creditCardId,
+      reopenedCount: 3,
+    });
+    expect(prismaService.installment.updateMany).toHaveBeenCalledWith({
+      where: {
+        userId,
+        invoiceMonth: 7,
+        invoiceYear: 2026,
+        creditCardId,
+        status: InstallmentStatus.PAID,
+      },
+      data: {
+        status: InstallmentStatus.OPEN,
+      },
+    });
+  });
 });

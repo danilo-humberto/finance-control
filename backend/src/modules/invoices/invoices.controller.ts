@@ -19,6 +19,7 @@ import {
   InvoiceResponse,
   InvoicesService,
   PayInvoiceResponse,
+  ReopenInvoiceResponse,
 } from './invoices.service';
 
 @Controller('invoices')
@@ -40,6 +41,14 @@ export class InvoicesController {
     @Body() dto: PayInvoiceDto,
   ): Promise<PayInvoiceResponse> {
     return this.invoicesService.payInvoice(user.id, dto);
+  }
+
+  @Patch('reopen')
+  reopenInvoice(
+    @CurrentUser() user: User,
+    @Body() dto: PayInvoiceDto,
+  ): Promise<ReopenInvoiceResponse> {
+    return this.invoicesService.reopenInvoice(user.id, dto);
   }
 
   @Patch('installments/:id/pay')
