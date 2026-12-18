@@ -5,8 +5,7 @@ import {
   Plus,
   Settings,
 } from 'lucide-react';
-import { isAxiosError } from 'axios';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import {
@@ -18,15 +17,15 @@ import {
   type CategoryFormValues,
 } from '@/components/sheets/CategoryFormSheet';
 import { QuickCreateSheet } from '@/components/sheets/QuickCreateSheet';
+import {
+  useCategoriesQuery,
+  useCreateCategoryMutation,
+} from '@/hooks/useCategoriesQuery';
+import { useCreateCreditCardMutation } from '@/hooks/useCreditCardsQuery';
 import { cn } from '@/lib/utils';
-import { createCategory } from '@/services/categoriesService';
-import { createCreditCard } from '@/services/creditCardsService';
 import { type CreateCategoryPayload } from '@/types/category';
 import { type CreateCreditCardPayload } from '@/types/credit-card';
-import {
-  QUICK_CREATE_CATEGORY_CREATED_EVENT,
-  QUICK_CREATE_CREDIT_CARD_CREATED_EVENT,
-} from '@/utils/quickCreateEvents';
+import { getApiErrorMessage } from '@/utils/apiError';
 
 const navigationItems = [
   { label: 'Início', to: '/', icon: Home },
@@ -52,31 +51,6 @@ const apiIconByFormIcon: Record<string, string> = {
   Utensils: 'utensils',
   User: 'user',
 };
-
-function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
-}
 
 function parseMoneyValue(value: string) {
   const trimmedValue = value.trim();
@@ -141,6 +115,7 @@ function buildCategoryPayload(
     icon: apiIconByFormIcon[values.icon] ?? (values.icon || defaultCategoryIcon),
     color: values.color || defaultCategoryColor,
     type: values.type === 'income' ? 'INCOME' : 'EXPENSE',
+    parentId: values.parentId?.trim() || null,
   };
 }
 
@@ -154,23 +129,25 @@ export function BottomNavigation() {
   const [categorySubmitError, setCategorySubmitError] = useState<string | null>(
     null,
   );
-  const [submittingCard, setSubmittingCard] = useState(false);
-  const [submittingCategory, setSubmittingCategory] = useState(false);
+  const categoriesQuery = useCategoriesQuery();
+  const createCardMutation = useCreateCreditCardMutation();
+  const createCategoryMutation = useCreateCategoryMutation();
   const isNewPurchaseRoute = location.pathname === '/transactions/new';
+
+  const parentCategories = useMemo(
+    () => (categoriesQuery.data ?? []).filter((category) => !category.parentId),
+    [categoriesQuery.data],
+  );
 
   async function handleCardSubmit(values: CardFormValues) {
     setCardSubmitError(null);
 
     try {
-      setSubmittingCard(true);
-      await createCreditCard(buildCreditCardPayload(values));
-      window.dispatchEvent(new Event(QUICK_CREATE_CREDIT_CARD_CREATED_EVENT));
+      await createCardMutation.mutateAsync(buildCreditCardPayload(values));
       setCardSheetOpen(false);
       navigate('/credit-cards');
     } catch (error) {
       setCardSubmitError(getApiErrorMessage(error));
-    } finally {
-      setSubmittingCard(false);
     }
   }
 
@@ -178,15 +155,11 @@ export function BottomNavigation() {
     setCategorySubmitError(null);
 
     try {
-      setSubmittingCategory(true);
-      await createCategory(buildCategoryPayload(values));
-      window.dispatchEvent(new Event(QUICK_CREATE_CATEGORY_CREATED_EVENT));
+      await createCategoryMutation.mutateAsync(buildCategoryPayload(values));
       setCategorySheetOpen(false);
       navigate('/categories');
     } catch (error) {
       setCategorySubmitError(getApiErrorMessage(error));
-    } finally {
-      setSubmittingCategory(false);
     }
   }
 
@@ -235,7 +208,7 @@ export function BottomNavigation() {
         }}
         mode="create"
         closeOnSubmit={false}
-        submitting={submittingCard}
+        submitting={createCardMutation.isPending}
         submitError={cardSubmitError}
         onSubmit={handleCardSubmit}
       />
@@ -247,8 +220,9 @@ export function BottomNavigation() {
           setCategorySubmitError(null);
         }}
         mode="create"
+        parentCategories={parentCategories}
         closeOnSubmit={false}
-        submitting={submittingCategory}
+        submitting={createCategoryMutation.isPending}
         submitError={categorySubmitError}
         onSubmit={handleCategorySubmit}
       />

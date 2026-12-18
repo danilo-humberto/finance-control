@@ -6,20 +6,7 @@ import {
   type RecurringTransaction,
   type UpdateRecurringTransactionPayload,
 } from '@/types/recurring-transaction';
-
-type ApiResponse<T> = T | { data: T };
-
-function unwrapResponseData<T>(responseData: ApiResponse<T>): T {
-  if (
-    responseData &&
-    typeof responseData === 'object' &&
-    'data' in responseData
-  ) {
-    return (responseData as { data: T }).data;
-  }
-
-  return responseData as T;
-}
+import { type ApiResponse, unwrapResponseData } from '@/utils/apiResponse';
 
 export async function getRecurringTransactions(
   params?: QueryRecurringTransactionsParams,

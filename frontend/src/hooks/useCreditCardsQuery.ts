@@ -51,9 +51,14 @@ export function useCreateCreditCardMutation() {
         queryKeys.creditCards.withUsage(),
         (currentCards = []) => [...currentCards, withEmptyUsage(createdCard)],
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.creditCards.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+      ]);
     },
   });
 }
@@ -98,12 +103,23 @@ export function useUpdateCreditCardMutation() {
               : card,
           ),
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.creditCards.withUsage(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.creditCards.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.invoices.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recurringTransactions.all,
+        }),
+      ]);
     },
   });
 }
@@ -124,9 +140,23 @@ export function useDeleteCreditCardMutation() {
         (currentCards = []) =>
           currentCards.filter((card) => card.id !== deletedCardId),
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.creditCards.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.invoices.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recurringTransactions.all,
+        }),
+      ]);
     },
   });
 }

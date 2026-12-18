@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense } from 'react';
 
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 
 import { DashboardMobileView } from './DashboardMobileView';
@@ -12,46 +13,25 @@ const DashboardDesktopView = lazy(() =>
 );
 
 export function DashboardPage() {
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia('(min-width: 1024px)').matches,
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(min-width: 1024px)');
-    const handleChange = (event: MediaQueryListEvent) => {
-      setIsDesktopViewport(event.matches);
-    };
-
-    setIsDesktopViewport(mediaQuery.matches);
-    mediaQuery.addEventListener('change', handleChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleChange);
-    };
-  }, []);
+  const isDesktopViewport = useIsDesktop();
 
   const dashboardData = useDashboardPageData({
     enableCategoryExpenses: isDesktopViewport,
   });
   const { openNewPurchaseDialog } = useNewPurchaseDialog();
 
-  return (
-    <>
-      <div className="lg:hidden">
-        <DashboardMobileView {...dashboardData} />
-      </div>
-      <div className="hidden lg:block">
-        {isDesktopViewport ? (
-          <Suspense fallback={<DashboardDesktopViewLoadingFallback />}>
-            <DashboardDesktopView
-              {...dashboardData}
-              onNewPurchase={openNewPurchaseDialog}
-            />
-          </Suspense>
-        ) : null}
-      </div>
-    </>
-  );
+  if (isDesktopViewport) {
+    return (
+      <Suspense fallback={<DashboardDesktopViewLoadingFallback />}>
+        <DashboardDesktopView
+          {...dashboardData}
+          onNewPurchase={openNewPurchaseDialog}
+        />
+      </Suspense>
+    );
+  }
+
+  return <DashboardMobileView {...dashboardData} />;
 }
 
 function DashboardDesktopViewLoadingFallback() {

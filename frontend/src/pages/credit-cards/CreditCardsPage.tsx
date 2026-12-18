@@ -1,46 +1,35 @@
 import { Edit3, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { CardFormDialog } from '@/components/credit-cards/CardFormDialog';
 import { ActionSheet } from '@/components/modals/ActionSheet';
 import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { CardFormSheet } from '@/components/sheets/CardFormSheet';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 
 import { CreditCardsDesktopView } from './CreditCardsDesktopView';
 import { CreditCardsMobileView } from './CreditCardsMobileView';
 import { useCreditCardsPageData } from './useCreditCardsPageData';
 
-const desktopMediaQuery = '(min-width: 1024px)';
-
 export function CreditCardsPage() {
   const creditCardsData = useCreditCardsPageData();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
+  const isDesktopViewport = useIsDesktop();
+  const previousViewportRef = useRef(isDesktopViewport);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-
-    function handleViewportChange(event: MediaQueryListEvent) {
+    if (previousViewportRef.current !== isDesktopViewport) {
+      previousViewportRef.current = isDesktopViewport;
       creditCardsData.onCardSheetOpenChange(false);
-      setIsDesktopViewport(event.matches);
     }
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, [creditCardsData.onCardSheetOpenChange]);
+  }, [isDesktopViewport, creditCardsData.onCardSheetOpenChange]);
 
   return (
     <>
-      <div className="lg:hidden">
-        <CreditCardsMobileView {...creditCardsData} />
-      </div>
-      <div className="hidden lg:block">
+      {isDesktopViewport ? (
         <CreditCardsDesktopView {...creditCardsData} />
-      </div>
+      ) : (
+        <CreditCardsMobileView {...creditCardsData} />
+      )}
 
       <ActionSheet
         open={creditCardsData.actionSheetOpen}

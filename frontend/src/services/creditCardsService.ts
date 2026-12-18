@@ -4,20 +4,7 @@ import {
   type CreditCard,
   type UpdateCreditCardPayload,
 } from '@/types/credit-card';
-
-type ApiResponse<T> = T | { data: T };
-
-function unwrapResponseData<T>(responseData: ApiResponse<T>) {
-  if (
-    responseData &&
-    typeof responseData === 'object' &&
-    'data' in responseData
-  ) {
-    return responseData.data;
-  }
-
-  return responseData;
-}
+import { type ApiResponse, unwrapResponseData } from '@/utils/apiResponse';
 
 export async function getCreditCards() {
   const response = await api.get<ApiResponse<CreditCard[]>>('/credit-cards');

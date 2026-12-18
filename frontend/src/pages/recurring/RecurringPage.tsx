@@ -1,6 +1,5 @@
-import { isAxiosError } from 'axios';
 import { Edit3, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ActionSheet } from '@/components/modals/ActionSheet';
@@ -8,6 +7,7 @@ import { RecurringFormDialog } from '@/components/recurring/RecurringFormDialog'
 import { RecurringFormSheet } from '@/components/recurring/RecurringFormSheet';
 import { RecurringDeleteDialog } from '@/components/transactions/RecurringDeleteDialog';
 import { useToast } from '@/contexts/ToastContext';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 import {
   useDeleteRecurringTransactionMutation,
@@ -18,32 +18,13 @@ import {
   type RecurringTransaction,
   type UpdateRecurringTransactionPayload,
 } from '@/types/recurring-transaction';
+import { getApiErrorMessage } from '@/utils/apiError';
 import { RecurringDesktopView } from './RecurringDesktopView';
 import {
   RecurringMobileView,
   type RecurringStatusFilter,
   type RecurringSummaryData,
 } from './RecurringMobileView';
-
-const desktopMediaQuery = '(min-width: 1024px)';
-
-function getApiErrorMessage(error: unknown): string {
-  if (isAxiosError(error)) {
-    const data = error.response?.data as { message?: string | string[] } | undefined;
-    if (typeof data?.message === 'string') {
-      return data.message;
-    }
-    if (Array.isArray(data?.message) && typeof data.message[0] === 'string') {
-      return data.message[0];
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Ocorreu um erro inesperado. Tente novamente.';
-}
 
 export function RecurringPage() {
   const navigate = useNavigate();
@@ -60,25 +41,16 @@ export function RecurringPage() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editSubmitError, setEditSubmitError] = useState<string | null>(null);
 
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
+  const isDesktopViewport = useIsDesktop();
+  const previousViewportRef = useRef(isDesktopViewport);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-
-    function handleViewportChange(event: MediaQueryListEvent) {
+    if (previousViewportRef.current !== isDesktopViewport) {
+      previousViewportRef.current = isDesktopViewport;
       setEditDialogOpen(false);
       setActionSheetOpen(false);
-      setIsDesktopViewport(event.matches);
     }
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, []);
+  }, [isDesktopViewport]);
 
   const recurringQuery = useRecurringTransactionsQuery();
   const deleteMutation = useDeleteRecurringTransactionMutation();
@@ -211,23 +183,7 @@ export function RecurringPage() {
 
   return (
     <>
-      <div className="lg:hidden">
-        <RecurringMobileView
-          items={filteredItems}
-          loading={loading}
-          loadError={loadError}
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-          summary={summary}
-          onRetry={() => void recurringQuery.refetch()}
-          onNewRecurring={handleNewRecurring}
-          onActionMenuClick={handleActionMenuClick}
-        />
-      </div>
-
-      <div className="hidden lg:block">
+      {isDesktopViewport ? (
         <RecurringDesktopView
           items={filteredItems}
           loading={loading}
@@ -242,7 +198,21 @@ export function RecurringPage() {
           onEditClick={handleEditClick}
           onCancelClick={handleCancelClick}
         />
-      </div>
+      ) : (
+        <RecurringMobileView
+          items={filteredItems}
+          loading={loading}
+          loadError={loadError}
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          summary={summary}
+          onRetry={() => void recurringQuery.refetch()}
+          onNewRecurring={handleNewRecurring}
+          onActionMenuClick={handleActionMenuClick}
+        />
+      )}
 
       <ActionSheet
         open={actionSheetOpen}

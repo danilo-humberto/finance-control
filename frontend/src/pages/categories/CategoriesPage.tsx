@@ -1,37 +1,27 @@
 import { Edit3, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { CategoryFormDialog } from '@/components/categories/CategoryFormDialog';
 import { ActionSheet } from '@/components/modals/ActionSheet';
 import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { CategoryFormSheet } from '@/components/sheets/CategoryFormSheet';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 
 import { CategoriesDesktopView } from './CategoriesDesktopView';
 import { CategoriesMobileView } from './CategoriesMobileView';
 import { useCategoriesPageData } from './useCategoriesPageData';
 
-const desktopMediaQuery = '(min-width: 1024px)';
-
 export function CategoriesPage() {
   const categoriesData = useCategoriesPageData();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
+  const isDesktopViewport = useIsDesktop();
+  const previousViewportRef = useRef(isDesktopViewport);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-
-    function handleViewportChange(event: MediaQueryListEvent) {
+    if (previousViewportRef.current !== isDesktopViewport) {
+      previousViewportRef.current = isDesktopViewport;
       categoriesData.onCategorySheetOpenChange(false);
-      setIsDesktopViewport(event.matches);
     }
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, [categoriesData.onCategorySheetOpenChange]);
+  }, [isDesktopViewport, categoriesData.onCategorySheetOpenChange]);
 
   const isSubcategory = Boolean(categoriesData.selectedCategory?.parentId);
 
@@ -66,12 +56,11 @@ export function CategoriesPage() {
 
   return (
     <>
-      <div className="lg:hidden">
-        <CategoriesMobileView {...categoriesData} />
-      </div>
-      <div className="hidden lg:block">
+      {isDesktopViewport ? (
         <CategoriesDesktopView {...categoriesData} />
-      </div>
+      ) : (
+        <CategoriesMobileView {...categoriesData} />
+      )}
 
       <ActionSheet
         open={categoriesData.actionSheetOpen}

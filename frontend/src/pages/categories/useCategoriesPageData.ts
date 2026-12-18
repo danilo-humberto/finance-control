@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
 import { isAxiosError } from 'axios';
 
 import {
@@ -18,13 +17,12 @@ import {
   useDeleteCategoryMutation,
   useUpdateCategoryMutation,
 } from '@/hooks/useCategoriesQuery';
-import { queryKeys } from '@/lib/queryKeys';
 import {
   type Category,
   type CategoryType,
   type CreateCategoryPayload,
 } from '@/types/category';
-import { QUICK_CREATE_CATEGORY_CREATED_EVENT } from '@/utils/quickCreateEvents';
+import { getApiErrorMessage as resolveApiErrorMessage } from '@/utils/apiError';
 import { useToast } from '@/contexts/ToastContext';
 
 export type FeedbackMessage = {
@@ -81,31 +79,10 @@ function normalizeText(value: string) {
 }
 
 function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-
-    if (error.response?.status === 401) {
-      return 'Sua sessão expirou. Entre novamente para acessar suas categorias.';
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
+  return resolveApiErrorMessage(error, {
+    unauthorizedMessage:
+      'Sua sessão expirou. Entre novamente para acessar suas categorias.',
+  });
 }
 
 function getDeleteCategoryErrorMessage(error: unknown) {
@@ -198,7 +175,6 @@ function toCategoryListItemData(category: Category): CategoryListItemData & { so
 }
 
 export function useCategoriesPageData() {
-  const queryClient = useQueryClient();
   const { toast } = useToast();
   const categoriesQuery = useCategoriesQuery();
   const createCategoryMutation = useCreateCategoryMutation();
@@ -294,26 +270,6 @@ export function useCategoriesPageData() {
     }
     return customInitialData ?? undefined;
   }, [categoryFormMode, customInitialData, selectedCategory]);
-
-  useEffect(() => {
-    function handleQuickCreateCategoryCreated() {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.categories.all,
-      });
-    }
-
-    window.addEventListener(
-      QUICK_CREATE_CATEGORY_CREATED_EVENT,
-      handleQuickCreateCategoryCreated,
-    );
-
-    return () => {
-      window.removeEventListener(
-        QUICK_CREATE_CATEGORY_CREATED_EVENT,
-        handleQuickCreateCategoryCreated,
-      );
-    };
-  }, [queryClient]);
 
   function handleCreateClick() {
     setFeedbackMessage(null);

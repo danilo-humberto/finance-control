@@ -1,19 +1,6 @@
 import { api } from '@/lib/api';
 import { type InvoiceInstallment } from '@/types/invoice';
-
-type ApiResponse<T> = T | { data: T };
-
-function unwrapResponseData<T>(responseData: ApiResponse<T>) {
-  if (
-    responseData &&
-    typeof responseData === 'object' &&
-    'data' in responseData
-  ) {
-    return responseData.data;
-  }
-
-  return responseData;
-}
+import { type ApiResponse, unwrapResponseData } from '@/utils/apiResponse';
 
 export async function markInstallmentAsPaid(id: string) {
   const response = await api.patch<ApiResponse<InvoiceInstallment>>(

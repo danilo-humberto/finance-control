@@ -79,15 +79,7 @@ export function getInvoiceOptions(
   });
 }
 
-export function getCardLogo(name: string) {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
+export { getCardLogo } from '@/utils/cardBrand';
 
 export function isIsoDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);

@@ -2,6 +2,7 @@ import {
   type CurrencyPreference,
   type DateFormatPreference,
 } from '@/contexts/PreferencesContext';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
 import {
@@ -11,10 +12,7 @@ import {
   Check,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-
-const desktopMediaQuery = '(min-width: 1024px)';
 
 type PreferenceOption<T extends string> = {
   value: T;
@@ -208,22 +206,7 @@ export function GeneralPreferencesContent({
 
 export function GeneralPreferencesPage() {
   const navigate = useNavigate();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-    const handleViewportChange = (event: MediaQueryListEvent) => {
-      setIsDesktopViewport(event.matches);
-    };
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, []);
+  const isDesktopViewport = useIsDesktop();
 
   if (isDesktopViewport) {
     return (

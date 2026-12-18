@@ -1,4 +1,5 @@
 import { type ThemeMode } from '@/contexts/ThemeContext';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useTheme } from '@/hooks/useTheme';
 import { cn } from '@/lib/utils';
 import {
@@ -9,10 +10,7 @@ import {
   Sun,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-
-const desktopMediaQuery = '(min-width: 1024px)';
 
 type ThemeOption = {
   value: ThemeMode;
@@ -158,22 +156,7 @@ export function ThemeSettingsContent({
 
 export function ThemeSettingsPage() {
   const navigate = useNavigate();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-    const handleViewportChange = (event: MediaQueryListEvent) => {
-      setIsDesktopViewport(event.matches);
-    };
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, []);
+  const isDesktopViewport = useIsDesktop();
 
   if (isDesktopViewport) {
     return (

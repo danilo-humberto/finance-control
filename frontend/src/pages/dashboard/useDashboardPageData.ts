@@ -1,38 +1,10 @@
-import { isAxiosError } from 'axios';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardSummaryQuery } from '@/hooks/useDashboardQuery';
+import { getApiErrorMessage } from '@/utils/apiError';
 import { getCurrentMonthYear } from '@/utils/invoiceCycle';
-
-function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-
-    if (error.response?.status === 401) {
-      return 'Sua sessão expirou. Entre novamente para acessar seu dashboard.';
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
-}
 
 type UseDashboardPageDataOptions = {
   enableCategoryExpenses?: boolean;
@@ -51,7 +23,10 @@ export function useDashboardPageData(
     ? { month: summary.month, year: summary.year }
     : fallbackMonthYear;
   const summaryError = summaryQuery.isError
-    ? getApiErrorMessage(summaryQuery.error)
+    ? getApiErrorMessage(summaryQuery.error, {
+        unauthorizedMessage:
+          'Sua sessão expirou. Entre novamente para acessar seu dashboard.',
+      })
     : null;
 
   return {

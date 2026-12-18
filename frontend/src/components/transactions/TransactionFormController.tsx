@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
@@ -17,6 +16,7 @@ import {
   useUpdateTransactionMutation,
 } from '@/hooks/useTransactionsQuery';
 import { type CreateTransactionPayload } from '@/types/transaction';
+import { getApiErrorMessage } from '@/utils/apiError';
 import {
   buildRecurringTransactionPayload,
   buildTransactionPayload,
@@ -31,30 +31,6 @@ type TransactionFormControllerProps = {
   presentation?: TransactionFormPresentation;
   transactionId?: string;
 };
-
-function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
-}
 
 export function TransactionFormController({
   initialPaymentMode,

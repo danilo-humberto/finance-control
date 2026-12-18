@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { isAxiosError } from 'axios';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import {
@@ -17,13 +15,13 @@ import {
   useDeleteCreditCardMutation,
   useUpdateCreditCardMutation,
 } from '@/hooks/useCreditCardsQuery';
-import { queryKeys } from '@/lib/queryKeys';
 import { type CreateCreditCardPayload } from '@/types/credit-card';
+import { getApiErrorMessage as resolveApiErrorMessage } from '@/utils/apiError';
+import { getCardLogo } from '@/utils/cardBrand';
 import {
   getCurrentInvoiceMonthYear,
   getInvoiceDueDateLabel,
 } from '@/utils/invoiceCycle';
-import { QUICK_CREATE_CREDIT_CARD_CREATED_EVENT } from '@/utils/quickCreateEvents';
 import { useToast } from '@/contexts/ToastContext';
 
 export type FeedbackMessage = {
@@ -41,31 +39,10 @@ export type CreditCardPageItem = CreditCardListItemData & {
 export const defaultCardColor = '#22c55e';
 
 function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-
-    if (error.response?.status === 401) {
-      return 'Sua sessão expirou. Entre novamente para acessar seus cartões.';
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
+  return resolveApiErrorMessage(error, {
+    unauthorizedMessage:
+      'Sua sessão expirou. Entre novamente para acessar seus cartões.',
+  });
 }
 
 function parseMoneyValue(value: string) {
@@ -118,16 +95,6 @@ function buildCreditCardPayload(
     color: values.color || selectedCard?.color || defaultCardColor,
     isActive: selectedCard?.isActive ?? true,
   };
-}
-
-function getCardLogo(name: string) {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
 }
 
 function getDueDateLabel(closingDay: number, dueDay: number) {
@@ -189,7 +156,6 @@ function getCardsSummary(cards: CreditCardWithUsage[]): CardsSummaryData {
 
 export function useCreditCardsPageData() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { toast } = useToast();
   const creditCardsQuery = useCreditCardsWithUsageQuery();
   const createCreditCardMutation = useCreateCreditCardMutation();
@@ -234,26 +200,6 @@ export function useCreditCardsPageData() {
           limit: String(selectedCard.limitAmount),
         }
       : undefined;
-
-  useEffect(() => {
-    function handleQuickCreateCreditCardCreated() {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.creditCards.all,
-      });
-    }
-
-    window.addEventListener(
-      QUICK_CREATE_CREDIT_CARD_CREATED_EVENT,
-      handleQuickCreateCreditCardCreated,
-    );
-
-    return () => {
-      window.removeEventListener(
-        QUICK_CREATE_CREDIT_CARD_CREATED_EVENT,
-        handleQuickCreateCreditCardCreated,
-      );
-    };
-  }, [queryClient]);
 
   function handleCreateClick() {
     setFeedbackMessage(null);

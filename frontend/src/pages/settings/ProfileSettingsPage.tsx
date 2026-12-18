@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { UserAvatar } from '@/components/user/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { getFirebaseErrorMessage } from '@/utils/firebaseErrors';
 import {
   ArrowLeft,
@@ -17,8 +18,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-
-const desktopMediaQuery = '(min-width: 1024px)';
 
 type FeedbackMessage = {
   tone: 'error' | 'success' | 'info';
@@ -409,22 +408,7 @@ export function ProfileSettingsContent({
 
 export function ProfileSettingsPage() {
   const navigate = useNavigate();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia(desktopMediaQuery).matches,
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(desktopMediaQuery);
-    const handleViewportChange = (event: MediaQueryListEvent) => {
-      setIsDesktopViewport(event.matches);
-    };
-
-    mediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, []);
+  const isDesktopViewport = useIsDesktop();
 
   if (isDesktopViewport) {
     return (

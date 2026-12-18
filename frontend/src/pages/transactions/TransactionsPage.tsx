@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -18,6 +17,7 @@ import {
 } from '@/components/transactions/TransactionsSummary';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 import { useDeleteRecurringTransactionMutation } from '@/hooks/useRecurringTransactionsQuery';
 import {
@@ -30,6 +30,7 @@ import {
   type TransactionFilters as ApiTransactionFilters,
   type Transaction,
 } from '@/types/transaction';
+import { getApiErrorMessage } from '@/utils/apiError';
 import {
   CalendarClock,
   CreditCard,
@@ -70,30 +71,6 @@ const paymentMethodLabel: Record<PaymentMethod, string> = {
   PIX: 'Pix',
   OTHER: 'Outro',
 };
-
-function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
-}
 
 function getTomorrowIsoDate() {
   const date = new Date();
@@ -311,6 +288,7 @@ function TransactionsLoadingState() {
 
 export function TransactionsPage() {
   const navigate = useNavigate();
+  const isDesktopViewport = useIsDesktop();
   const { openNewPurchaseDialog, openEditPurchaseDialog } =
     useNewPurchaseDialog();
   const [selectedTransaction, setSelectedTransaction] =
@@ -504,7 +482,27 @@ export function TransactionsPage() {
 
   return (
     <>
-      <div className="lg:hidden">
+      {isDesktopViewport ? (
+        <TransactionsDesktopView
+          activeFilter={activeFilter}
+          feedbackMessage={feedbackMessage}
+          groups={transactionGroups}
+          hasMoreTransactions={hasMoreTransactions}
+          loadError={loadError}
+          loading={loading}
+          loadingMore={loadingMore}
+          searchTerm={searchTerm}
+          summary={summary}
+          onAdvancedFiltersClick={() => setFiltersSheetOpen(true)}
+          onCreateClick={openNewPurchaseDialog}
+          onDeleteTransaction={handleDesktopDeleteClick}
+          onEditTransaction={handleDesktopEditClick}
+          onFilterChange={setActiveFilter}
+          onLoadMore={() => void handleLoadMoreClick()}
+          onRetry={() => void transactionsQuery.refetch()}
+          onSearchChange={setSearchTerm}
+        />
+      ) : (
         <div className="mx-auto w-full max-w-md space-y-4">
           <header className="flex items-center justify-between gap-4">
             <div className="min-w-0">
@@ -595,29 +593,7 @@ export function TransactionsPage() {
             />
           )}
         </div>
-      </div>
-
-      <div className="hidden lg:block">
-        <TransactionsDesktopView
-          activeFilter={activeFilter}
-          feedbackMessage={feedbackMessage}
-          groups={transactionGroups}
-          hasMoreTransactions={hasMoreTransactions}
-          loadError={loadError}
-          loading={loading}
-          loadingMore={loadingMore}
-          searchTerm={searchTerm}
-          summary={summary}
-          onAdvancedFiltersClick={() => setFiltersSheetOpen(true)}
-          onCreateClick={openNewPurchaseDialog}
-          onDeleteTransaction={handleDesktopDeleteClick}
-          onEditTransaction={handleDesktopEditClick}
-          onFilterChange={setActiveFilter}
-          onLoadMore={() => void handleLoadMoreClick()}
-          onRetry={() => void transactionsQuery.refetch()}
-          onSearchChange={setSearchTerm}
-        />
-      </div>
+      )}
 
       <ActionSheet
         open={actionSheetOpen}

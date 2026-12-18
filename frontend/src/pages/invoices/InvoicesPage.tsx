@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios';
 import {
   Ban,
   CheckCircle2,
@@ -7,7 +6,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
@@ -36,10 +35,13 @@ import {
   usePayInvoiceMutation,
   useReopenInvoiceMutation,
 } from '@/hooks/useInvoicesQuery';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 import { useDeleteRecurringTransactionMutation } from '@/hooks/useRecurringTransactionsQuery';
 import { type CreditCard as CreditCardType } from '@/types/credit-card';
 import { type Invoice, type InvoiceInstallment } from '@/types/invoice';
+import { getApiErrorMessage } from '@/utils/apiError';
+import { getCardLogo } from '@/utils/cardBrand';
 import {
   addMonthsToMonthYear,
   getCurrentInvoiceMonthYear,
@@ -125,40 +127,6 @@ function parseInvoiceMonthYearParams(
   }
 
   return { month, year };
-}
-
-function getCardLogo(name: string) {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
-
-function getApiErrorMessage(error: unknown) {
-  if (isAxiosError(error)) {
-    const responseMessage = error.response?.data?.message;
-
-    if (!error.response) {
-      return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-    }
-
-    if (Array.isArray(responseMessage)) {
-      return responseMessage.join(' ');
-    }
-
-    if (typeof responseMessage === 'string' && responseMessage.trim()) {
-      return responseMessage;
-    }
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return 'Não foi possível concluir a ação. Tente novamente em instantes.';
 }
 
 function buildInvoiceSummary(
@@ -254,9 +222,8 @@ export function InvoicesPage() {
   const navigate = useNavigate();
   const { openNewPurchaseDialog } = useNewPurchaseDialog();
   const [searchParams] = useSearchParams();
-  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
-    window.matchMedia('(min-width: 1024px)').matches,
-  );
+  const isDesktopViewport = useIsDesktop();
+  const previousViewportRef = useRef(isDesktopViewport);
   const currentMonthYear = useMemo(() => getCurrentMonthYear(), []);
   const initialInvoiceMonthYear = useMemo(
     () =>
@@ -401,18 +368,11 @@ export function InvoicesPage() {
   );
 
   useEffect(() => {
-    const desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
-    const handleViewportChange = (event: MediaQueryListEvent) => {
+    if (previousViewportRef.current !== isDesktopViewport) {
+      previousViewportRef.current = isDesktopViewport;
       setActionSheetOpen(false);
-      setIsDesktopViewport(event.matches);
-    };
-
-    desktopMediaQuery.addEventListener('change', handleViewportChange);
-
-    return () => {
-      desktopMediaQuery.removeEventListener('change', handleViewportChange);
-    };
-  }, []);
+    }
+  }, [isDesktopViewport]);
 
   useEffect(() => {
     const invoiceMonthYear = parseInvoiceMonthYearParams(
@@ -693,138 +653,136 @@ export function InvoicesPage() {
 
   return (
     <>
-      <div className="mx-auto w-full max-w-md space-y-4 lg:hidden">
-        <header className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
-              Fatura
-            </h1>
-            <p className="mt-1 text-[0.8rem] leading-5 text-app-muted">
-              Acompanhe seus gastos por fatura
-            </p>
+      {isDesktopViewport ? (
+        <Suspense fallback={<InvoicesDesktopViewLoadingFallback />}>
+          <InvoicesDesktopView
+            actionLoading={actionLoading}
+            cardOptions={cardOptions}
+            categoryBreakdown={categoryBreakdown}
+            categoryOptions={categoryOptions}
+            feedbackMessage={feedbackMessage}
+            filteredTotal={filteredInvoiceTotal}
+            invoice={desktopInvoiceSummary}
+            items={filteredInvoiceItems}
+            loading={loadingInvoice || loadingCards || loadingCategories}
+            loadError={errorCards ?? errorCategories ?? errorInvoice}
+            monthOptions={monthOptions}
+            selectedCardId={selectedCardId}
+            selectedCategoryId={selectedCategoryId}
+            selectedMonthId={selectedMonthId}
+            onCancelRecurring={handleDesktopCancelRecurring}
+            onCardChange={handleCardChange}
+            onCategoryChange={setSelectedCategoryId}
+            onInstallmentAction={(action, item) =>
+              void handleInstallmentAction(action, item)
+            }
+            onMonthChange={handleMonthChange}
+            onNewPurchase={openNewPurchaseDialog}
+            onRetry={() => {
+              void Promise.all([
+                cardsQuery.refetch(),
+                categoriesQuery.refetch(),
+                invoiceQuery.refetch(),
+              ]);
+            }}
+            isPayDisabled={isPayInvoiceDisabled}
+            isPaying={payInvoiceMutation.isPending}
+            onPayInvoice={() => setPayInvoiceDialogOpen(true)}
+            canReopenInvoice={hasPaidInstallments}
+            isReopening={reopenInvoiceMutation.isPending}
+            onReopenInvoice={() => setReopenInvoiceDialogOpen(true)}
+          />
+        </Suspense>
+      ) : (
+        <div className="mx-auto w-full max-w-md space-y-4">
+          <header className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
+                Fatura
+              </h1>
+              <p className="mt-1 text-[0.8rem] leading-5 text-app-muted">
+                Acompanhe seus gastos por fatura
+              </p>
+            </div>
+
+            <button
+              type="button"
+              aria-label="Abrir filtros da fatura"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-800/60 bg-app-icon text-brand-400 shadow-lg shadow-brand-950/25 transition-colors hover:bg-brand-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </header>
+
+          {feedbackMessage ? (
+            <AuthMessage tone={feedbackMessage.tone}>
+              {feedbackMessage.message}
+            </AuthMessage>
+          ) : errorCards ? (
+            <AuthMessage tone="error">{errorCards}</AuthMessage>
+          ) : errorCategories ? (
+            <AuthMessage tone="error">{errorCategories}</AuthMessage>
+          ) : null}
+
+          <div className="space-y-2.5">
+            <InvoiceSummaryCard
+              invoice={mobileInvoiceSummary}
+              loadingCardInfo={loadingCards || waitingForDefaultCard}
+            />
           </div>
 
-          <button
-            type="button"
-            aria-label="Abrir filtros da fatura"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-800/60 bg-app-icon text-brand-400 shadow-lg shadow-brand-950/25 transition-colors hover:bg-brand-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          >
-            <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </header>
-
-        {feedbackMessage ? (
-          <AuthMessage tone={feedbackMessage.tone}>
-            {feedbackMessage.message}
-          </AuthMessage>
-        ) : errorCards ? (
-          <AuthMessage tone="error">{errorCards}</AuthMessage>
-        ) : errorCategories ? (
-          <AuthMessage tone="error">{errorCategories}</AuthMessage>
-        ) : null}
-
-        <div className="space-y-2.5">
-          <InvoiceSummaryCard
-            invoice={mobileInvoiceSummary}
-            loadingCardInfo={loadingCards || waitingForDefaultCard}
+          <InvoiceFilters
+            monthOptions={monthOptions}
+            cardOptions={cardOptions}
+            categoryOptions={categoryOptions}
+            selectedMonthId={selectedMonthId}
+            selectedCardId={selectedCardId}
+            selectedCategoryId={selectedCategoryId}
+            onMonthChange={handleMonthChange}
+            onCardChange={handleCardChange}
+            onCategoryChange={setSelectedCategoryId}
           />
-        </div>
 
-        <InvoiceFilters
-          monthOptions={monthOptions}
-          cardOptions={cardOptions}
-          categoryOptions={categoryOptions}
-          selectedMonthId={selectedMonthId}
-          selectedCardId={selectedCardId}
-          selectedCategoryId={selectedCategoryId}
-          onMonthChange={handleMonthChange}
-          onCardChange={handleCardChange}
-          onCategoryChange={setSelectedCategoryId}
-        />
+          <InvoiceItemsList
+            items={filteredInvoiceItems}
+            total={filteredInvoiceTotal}
+            loading={loadingInvoice || loadingCards || loadingCategories}
+            error={errorInvoice}
+            onRetry={() => void invoiceQuery.refetch()}
+            onNewPurchase={() => navigate('/transactions/new')}
+            onItemActionClick={handleInstallmentActionClick}
+          />
 
-        <InvoiceItemsList
-          items={filteredInvoiceItems}
-          total={filteredInvoiceTotal}
-          loading={loadingInvoice || loadingCards || loadingCategories}
-          error={errorInvoice}
-          onRetry={() => void invoiceQuery.refetch()}
-          onNewPurchase={() => navigate('/transactions/new')}
-          onItemActionClick={handleInstallmentActionClick}
-        />
-
-        <div className="space-y-2">
-          <Button
-            type="button"
-            size="lg"
-            disabled={isPayInvoiceDisabled}
-            loading={payInvoiceMutation.isPending}
-            onClick={() => setPayInvoiceDialogOpen(true)}
-            leftIcon={<CreditCard aria-hidden="true" className="h-4 w-4" />}
-            className="h-11 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
-          >
-            {isInvoiceAllPaid ? 'Fatura já paga' : 'Marcar fatura como paga'}
-          </Button>
-
-          {hasPaidInstallments ? (
+          <div className="space-y-2">
             <Button
               type="button"
-              variant="secondary"
               size="lg"
-              disabled={reopenInvoiceMutation.isPending}
-              loading={reopenInvoiceMutation.isPending}
-              onClick={() => setReopenInvoiceDialogOpen(true)}
-              leftIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />}
-              className="h-11 w-full rounded-xl text-[0.86rem]"
+              disabled={isPayInvoiceDisabled}
+              loading={payInvoiceMutation.isPending}
+              onClick={() => setPayInvoiceDialogOpen(true)}
+              leftIcon={<CreditCard aria-hidden="true" className="h-4 w-4" />}
+              className="h-11 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
             >
-              Reabrir fatura
+              {isInvoiceAllPaid ? 'Fatura já paga' : 'Marcar fatura como paga'}
             </Button>
-          ) : null}
-        </div>
-      </div>
 
-      <div className="hidden lg:block">
-        {isDesktopViewport ? (
-          <Suspense fallback={<InvoicesDesktopViewLoadingFallback />}>
-            <InvoicesDesktopView
-              actionLoading={actionLoading}
-              cardOptions={cardOptions}
-              categoryBreakdown={categoryBreakdown}
-              categoryOptions={categoryOptions}
-              feedbackMessage={feedbackMessage}
-              filteredTotal={filteredInvoiceTotal}
-              invoice={desktopInvoiceSummary}
-              items={filteredInvoiceItems}
-              loading={loadingInvoice || loadingCards || loadingCategories}
-              loadError={errorCards ?? errorCategories ?? errorInvoice}
-              monthOptions={monthOptions}
-              selectedCardId={selectedCardId}
-              selectedCategoryId={selectedCategoryId}
-              selectedMonthId={selectedMonthId}
-              onCancelRecurring={handleDesktopCancelRecurring}
-              onCardChange={handleCardChange}
-              onCategoryChange={setSelectedCategoryId}
-              onInstallmentAction={(action, item) =>
-                void handleInstallmentAction(action, item)
-              }
-              onMonthChange={handleMonthChange}
-              onNewPurchase={openNewPurchaseDialog}
-              onRetry={() => {
-                void Promise.all([
-                  cardsQuery.refetch(),
-                  categoriesQuery.refetch(),
-                  invoiceQuery.refetch(),
-                ]);
-              }}
-              isPayDisabled={isPayInvoiceDisabled}
-              isPaying={payInvoiceMutation.isPending}
-              onPayInvoice={() => setPayInvoiceDialogOpen(true)}
-              canReopenInvoice={hasPaidInstallments}
-              isReopening={reopenInvoiceMutation.isPending}
-              onReopenInvoice={() => setReopenInvoiceDialogOpen(true)}
-            />
-          </Suspense>
-        ) : null}
-      </div>
+            {hasPaidInstallments ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                disabled={reopenInvoiceMutation.isPending}
+                loading={reopenInvoiceMutation.isPending}
+                onClick={() => setReopenInvoiceDialogOpen(true)}
+                leftIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />}
+                className="h-11 w-full rounded-xl text-[0.86rem]"
+              >
+                Reabrir fatura
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       <RecurringDeleteDialog
         open={recurringDeleteDialogOpen}

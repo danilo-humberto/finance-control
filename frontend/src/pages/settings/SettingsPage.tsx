@@ -2,6 +2,7 @@ import { ProfileCard } from '@/components/settings/ProfileCard';
 import { SettingsItem } from '@/components/settings/SettingsItem';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useAuth } from '@/hooks/useAuth';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import {
@@ -124,6 +125,7 @@ export function SettingsPage() {
   const { logout, user } = useAuth();
   const { preferences } = usePreferences();
   const { theme } = useTheme();
+  const isDesktopViewport = useIsDesktop();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const locationState = location.state as SettingsLocationState;
@@ -160,20 +162,16 @@ export function SettingsPage() {
     userPhotoUrl,
   };
 
+  if (isDesktopViewport) {
+    return (
+      <SettingsDesktopView {...sharedProps} initialDialog={initialDialog} />
+    );
+  }
+
   return (
-    <>
-      <div className="lg:hidden">
-        <SettingsMobileView
-          {...sharedProps}
-          onNavigate={(path) => navigate(path)}
-        />
-      </div>
-      <div className="hidden lg:block">
-        <SettingsDesktopView
-          {...sharedProps}
-          initialDialog={initialDialog}
-        />
-      </div>
-    </>
+    <SettingsMobileView
+      {...sharedProps}
+      onNavigate={(path) => navigate(path)}
+    />
   );
 }

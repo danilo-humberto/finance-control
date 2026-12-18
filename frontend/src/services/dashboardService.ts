@@ -10,6 +10,8 @@ import {
   type PaymentMethod,
   type Transaction,
 } from '@/types/transaction';
+import { type ApiResponse, unwrapResponseData } from '@/utils/apiResponse';
+import { getCardLogo } from '@/utils/cardBrand';
 
 const defaultColor = '#22c55e';
 
@@ -20,8 +22,6 @@ const paymentMethodLabel: Record<PaymentMethod, string> = {
   PIX: 'Pix',
   OTHER: 'Outro',
 };
-
-type ApiResponse<T> = T | { data: T };
 
 type ApiDashboardInvoiceSummary = {
   id: string;
@@ -69,28 +69,6 @@ type ApiDashboardSummaryResponse = {
   expensesByCategory: DashboardMonthlyCategoryExpenses;
   recentTransactions: Transaction[];
 };
-
-function unwrapResponseData<T>(responseData: ApiResponse<T>) {
-  if (
-    responseData &&
-    typeof responseData === 'object' &&
-    'data' in responseData
-  ) {
-    return responseData.data;
-  }
-
-  return responseData;
-}
-
-function getCardLogo(name: string) {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
 
 function formatIsoDateToBr(value: string) {
   const [date] = value.split('T');

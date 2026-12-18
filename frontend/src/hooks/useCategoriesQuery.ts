@@ -33,9 +33,14 @@ export function useCreateCategoryMutation() {
         queryKeys.categories.list(),
         (currentCategories = []) => [...currentCategories, createdCategory],
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.categories.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+      ]);
     },
   });
 }
@@ -59,9 +64,23 @@ export function useUpdateCategoryMutation() {
             category.id === updatedCategory.id ? updatedCategory : category,
           ),
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.categories.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.invoices.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recurringTransactions.all,
+        }),
+      ]);
     },
   });
 }
@@ -76,12 +95,28 @@ export function useDeleteCategoryMutation() {
         queryKeys.categories.list(),
         (currentCategories = []) =>
           currentCategories.filter(
-            (category) => category.id !== deletedCategoryId,
+            (category) =>
+              category.id !== deletedCategoryId &&
+              category.parentId !== deletedCategoryId,
           ),
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.dashboard.all,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.categories.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.invoices.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recurringTransactions.all,
+        }),
+      ]);
     },
   });
 }

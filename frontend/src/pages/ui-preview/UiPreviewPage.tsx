@@ -37,12 +37,14 @@ export function UiPreviewPage() {
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 
-  function handleCardSubmit(values: CardFormValues) {
-    console.log('Preview card submit', values);
+  function handleCardSubmit(_values: CardFormValues) {
+    setCardCreateOpen(false);
+    setCardEditOpen(false);
   }
 
-  function handleCategorySubmit(values: CategoryFormValues) {
-    console.log('Preview category submit', values);
+  function handleCategorySubmit(_values: CategoryFormValues) {
+    setCategoryCreateOpen(false);
+    setCategoryEditOpen(false);
   }
 
   return (
