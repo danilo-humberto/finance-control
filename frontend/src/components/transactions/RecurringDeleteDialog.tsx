@@ -71,7 +71,7 @@ export function RecurringDeleteDialog({
               className={cn(
                 'flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                 !includeCurrentMonth
-                  ? 'border-brand-500/70 bg-brand-950/30 ring-1 ring-brand-500/50'
+                  ? 'border-accent-border bg-accent-surface/70 ring-1 ring-brand-500/50'
                   : 'border-app-border bg-app-surface/50 hover:bg-app-elevated/40',
               )}
             >

@@ -135,11 +135,11 @@ function PaymentModeButton({ active, icon, label, onClick }: PaymentModeButtonPr
       className={cn(
         'flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-xl px-1 text-[0.74rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
         active
-          ? 'bg-brand-950/85 text-app-text'
+          ? 'border border-accent-border bg-accent-surface text-accent-text'
           : 'bg-app-bg/25 text-app-muted hover:bg-app-elevated hover:text-app-text',
       )}
     >
-      <span className={active ? 'text-brand-400' : 'text-app-muted'}>{icon}</span>
+      <span className={active ? 'text-accent-text' : 'text-app-muted'}>{icon}</span>
       <span className="truncate">{label}</span>
     </button>
   );

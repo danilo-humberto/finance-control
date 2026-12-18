@@ -1,7 +1,12 @@
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/RadixSelect";
 import { cn } from "@/lib/utils";
 import {
   CalendarDays,
-  ChevronDown,
   CreditCard,
   Tag,
   type LucideIcon,
@@ -32,6 +37,8 @@ type FilterSelectConfig = {
   disabled?: boolean;
   onChange: (value: string) => void;
 };
+
+const EMPTY_VALUE = "__EMPTY__";
 
 export function InvoiceFilters({
   monthOptions,
@@ -92,37 +99,40 @@ function InvoiceFilterSelect({ config, className }: InvoiceFilterSelectProps) {
   const selectedOption = config.options.find(
     (option) => option.id === config.value,
   );
+  const normalizedValue = config.value === "" ? EMPTY_VALUE : config.value;
+  const selectValue = selectedOption ? normalizedValue : undefined;
 
   return (
-    <label
-      className={cn(
-        "relative flex h-11 min-w-0 items-center gap-1.5 rounded-xl border border-app-border bg-app-surface/70 px-2.5 text-[0.68rem] font-medium text-app-text shadow-sm shadow-black/10 transition-colors",
-        "hover:bg-app-elevated focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500",
-        config.disabled && "opacity-60",
-        className,
-      )}
-    >
-      <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-app-muted" />
-      <span className="min-w-0 flex-1 truncate text-left">
-        {selectedOption?.label ?? "Selecione"}
-      </span>
-      <ChevronDown
-        aria-hidden="true"
-        className="h-4 w-4 shrink-0 text-app-muted"
-      />
-      <select
-        aria-label={config.ariaLabel}
-        value={config.value}
+    <div className={cn("min-w-0", className)}>
+      <Select
+        value={selectValue}
         disabled={config.disabled}
-        onChange={(event) => config.onChange(event.target.value)}
-        className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        onValueChange={(nextValue) =>
+          config.onChange(nextValue === EMPTY_VALUE ? "" : nextValue)
+        }
       >
-        {config.options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger
+          aria-label={config.ariaLabel}
+          className="h-11 gap-1.5 bg-app-surface/70 px-2.5 text-[0.72rem] font-medium shadow-sm shadow-black/10"
+        >
+          <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+          <span className="min-w-0 flex-1 truncate text-left">
+            {selectedOption?.label ?? "Selecione"}
+          </span>
+        </SelectTrigger>
+
+        <SelectContent aria-label={`${config.ariaLabel}: opções`}>
+          {config.options.map((option) => {
+            const itemValue = option.id === "" ? EMPTY_VALUE : option.id;
+
+            return (
+              <SelectItem key={itemValue} value={itemValue}>
+                {option.label}
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

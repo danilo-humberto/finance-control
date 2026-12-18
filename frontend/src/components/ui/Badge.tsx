@@ -2,17 +2,24 @@ import { forwardRef, type HTMLAttributes } from 'react';
 
 import { cn } from '../../lib/utils';
 
-type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'muted';
+type BadgeVariant =
+  | 'default'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'muted'
+  | 'neutral';
 
 type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
   variant?: BadgeVariant;
 };
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'border-brand-700/60 bg-app-icon text-brand-300',
+  default: 'border-accent-border bg-accent-surface text-accent-text',
   success: 'border-success-border bg-success-surface text-success-text',
   warning: 'border-warning-border bg-warning-surface text-warning-text',
   danger: 'border-danger-border bg-danger-surface text-danger-text',
+  neutral: 'border-neutral-border bg-neutral-surface text-neutral-text',
   muted: 'border-app-border bg-app-elevated text-app-muted',
 };
 

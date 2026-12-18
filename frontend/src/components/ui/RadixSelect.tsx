@@ -128,7 +128,7 @@ const SelectItem = forwardRef<
     )}
     {...props}
   >
-    <span className="absolute left-2 flex h-4 w-4 items-center justify-center text-brand-400">
+    <span className="absolute left-2 flex h-4 w-4 items-center justify-center text-accent-text">
       <SelectPrimitive.ItemIndicator>
         <Check aria-hidden="true" className="h-4 w-4" />
       </SelectPrimitive.ItemIndicator>

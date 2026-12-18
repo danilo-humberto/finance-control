@@ -68,7 +68,7 @@ export function ThemeSettingsContent({
           Tema atual
         </h2>
 
-        <div className="rounded-2xl border border-brand-800/65 bg-brand-950/30 p-3 shadow-lg shadow-black/15">
+        <div className="rounded-2xl border border-accent-border bg-accent-surface/65 p-3 shadow-lg shadow-black/10">
           <p className="text-[0.84rem] font-semibold leading-5 text-app-text">
             {getThemeLabel(theme)}
           </p>
@@ -105,9 +105,9 @@ export function ThemeSettingsContent({
                 className={cn(
                   'flex w-full items-center gap-2.5 border-b border-app-border/80 px-2.5 py-3 text-left transition-colors last:border-b-0 hover:bg-app-elevated/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
                   isDialog &&
-                    'relative min-h-40 flex-col items-start rounded-2xl border border-app-border p-4 last:border-b hover:border-brand-800/80',
+                    'relative min-h-40 flex-col items-start rounded-2xl border border-app-border p-4 last:border-b hover:border-accent-border',
                   isDialog && isSelected &&
-                    'border-brand-600 bg-brand-950/35 ring-1 ring-brand-600',
+                    'border-accent-border bg-accent-surface/65 ring-1 ring-brand-500',
                 )}
               >
                 <span
@@ -115,7 +115,7 @@ export function ThemeSettingsContent({
                     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
                     isSelected
                       ? 'bg-brand-500 text-slate-950'
-                      : 'bg-app-icon text-brand-400',
+                      : 'bg-neutral-surface text-neutral-text',
                   )}
                 >
                   <Icon aria-hidden="true" className="h-4 w-4" />

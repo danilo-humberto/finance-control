@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/Badge';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
 import { type InstallmentStatus } from '@/types/invoice';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 import { BarChart3, ChevronRight, Info } from 'lucide-react';
 
 export type InvoiceSummaryData = {
@@ -33,9 +34,9 @@ const statusLabel: Record<InstallmentStatus, string> = {
 
 const statusVariant: Record<
   InstallmentStatus,
-  'default' | 'success' | 'danger'
+  'neutral' | 'success' | 'danger'
 > = {
-  OPEN: 'default',
+  OPEN: 'neutral',
   PAID: 'success',
   CANCELED: 'danger',
 };
@@ -46,16 +47,17 @@ export function InvoiceSummaryCard({
 }: InvoiceSummaryCardProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const progress = Math.min(Math.max(invoice.usedPercentage, 0), 100);
+  const limitTone = getLimitUsageTone(invoice.usedPercentage);
 
   return (
-    <article className="rounded-2xl border border-brand-800/65 bg-[radial-gradient(circle_at_top_left,rgba(49,214,103,0.12),transparent_46%),linear-gradient(135deg,rgba(12,25,20,0.94),rgba(12,15,17,0.98))] p-3 shadow-lg shadow-black/25">
+    <article className="invoice-card-surface rounded-2xl border border-app-border p-3 shadow-lg shadow-black/15 dark:shadow-black/25">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           {loadingCardInfo ? (
             <SkeletonBlock className="h-8 w-8 rounded-lg" />
           ) : (
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-lg shadow-black/25"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-md shadow-black/20"
               style={{ backgroundColor: invoice.cardColor }}
               aria-hidden="true"
             >
@@ -73,7 +75,7 @@ export function InvoiceSummaryCard({
             )}
             <Badge
               variant={statusVariant[invoice.status]}
-              className="ml-0.5 px-1.5 py-0 text-[0.58rem]"
+              className="ml-0.5 shrink-0 px-1.5 py-0 text-[0.58rem]"
             >
               {statusLabel[invoice.status]}
             </Badge>
@@ -87,7 +89,7 @@ export function InvoiceSummaryCard({
           {loadingCardInfo ? (
             <SkeletonBlock className="mt-1 h-5 w-16 rounded-full" />
           ) : (
-            <p className="mt-0.5 truncate text-[1rem] font-bold leading-tight text-brand-400">
+            <p className="mt-0.5 truncate text-[1rem] font-bold leading-tight text-app-text">
               {formatDateLabel(invoice.dueDate)}
             </p>
           )}
@@ -105,7 +107,7 @@ export function InvoiceSummaryCard({
                 <p className="truncate text-[0.82rem] font-semibold leading-tight text-app-text">
                   {formatDateLabel(invoice.closingDate)}
                 </p>
-                <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-app-muted" />
+                <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-text" />
               </>
             )}
           </div>
@@ -113,12 +115,12 @@ export function InvoiceSummaryCard({
       </div>
 
       <div className="mt-3 border-t border-app-border pt-3">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <p className="text-[0.72rem] leading-4 text-app-muted">
               Total da fatura
             </p>
-            <strong className="mt-1 block truncate text-[1.54rem] font-bold leading-tight text-app-text">
+            <strong className="currency-hero mt-1 block font-bold text-app-text">
               {formatCurrency(invoice.total)}
             </strong>
           </div>
@@ -128,7 +130,7 @@ export function InvoiceSummaryCard({
             {loadingCardInfo ? (
               <SkeletonBlock className="ml-auto mt-1 h-4 w-20 rounded-full" />
             ) : (
-              <p className="mt-1 text-[0.82rem] font-semibold leading-tight text-brand-400">
+              <p className="currency-value mt-1 text-[0.82rem] font-semibold leading-tight text-app-text">
                 {formatCurrency(invoice.limit)}
               </p>
             )}
@@ -144,12 +146,12 @@ export function InvoiceSummaryCard({
           aria-valuenow={progress}
         >
           <div
-            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-400"
+            className={cn('h-full rounded-full transition-all', limitTone.barClass)}
             style={{ width: `${progress}%` }}
           />
         </div>
 
-        <p className="mt-2 text-[0.68rem] font-medium text-brand-400">
+        <p className={cn('mt-2 text-[0.68rem] font-medium', limitTone.textClass)}>
           {progress}% utilizado
         </p>
       </div>
@@ -157,16 +159,16 @@ export function InvoiceSummaryCard({
       <button
         type="button"
         className={cn(
-          'mt-3.5 flex h-9 w-full items-center gap-2 rounded-xl bg-brand-950/55 px-3 text-left text-[0.76rem] font-semibold text-app-text transition-colors',
-          'hover:bg-brand-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+          'mt-3.5 flex h-9 w-full items-center gap-2 rounded-xl border border-app-border bg-app-elevated/80 px-3 text-left text-[0.76rem] font-semibold text-app-text transition-colors',
+          'hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
         )}
       >
-        <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-400" />
-        <span className="min-w-0 flex-1 truncate">
+        <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+        <span className="currency-value min-w-0 flex-1 truncate">
           Aberto: {formatCurrency(invoice.openAmount)} • Pago:{' '}
           {formatCurrency(invoice.paidAmount)}
         </span>
-        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-brand-400" />
+        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-neutral-text" />
       </button>
     </article>
   );

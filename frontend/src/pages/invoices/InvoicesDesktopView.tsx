@@ -33,6 +33,7 @@ import { AuthMessage } from '@/components/auth/AuthMessage';
 import { type InvoiceFilterOption } from '@/components/invoices/InvoiceFilters';
 import { type InvoiceSummaryData } from '@/components/invoices/InvoiceSummaryCard';
 import { Badge } from '@/components/ui/Badge';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 import { Button } from '@/components/ui/Button';
 import {
   Command,
@@ -370,6 +371,7 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
   const hasLimit = invoice.limit > 0;
   const availableAmount = invoice.availableLimit;
   const exceeded = hasLimit && invoice.usedLimit > invoice.limit;
+  const limitTone = getLimitUsageTone(exceeded ? 100 : invoice.usedPercentage);
   const visualUsedAmount = hasLimit
     ? Math.min(Math.max(invoice.usedLimit, 0), invoice.limit)
     : 0;
@@ -381,7 +383,7 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
         {
           name: 'Utilizado',
           value: visualUsedAmount,
-          color: exceeded ? 'rgb(var(--color-danger))' : '#31d667',
+          color: limitTone.cssColor,
         },
         {
           name: 'Disponível',
@@ -417,7 +419,7 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
           <p
             className={cn(
               'mt-1 text-xs font-medium',
-              invoice.status === 'PAID' ? 'text-emerald-400' : 'text-brand-400',
+              invoice.status === 'PAID' ? 'text-success-text' : 'text-neutral-text',
             )}
           >
             {invoice.status === 'PAID' ? 'Fatura paga' : 'Fatura aberta'}
@@ -428,13 +430,13 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)_10rem] items-center gap-5">
         <div className="min-w-0">
           <p className="text-sm text-app-muted">Total da fatura</p>
-          <strong className="mt-2 block truncate text-3xl font-bold leading-none text-app-text">
+          <strong className="currency-hero mt-2 block font-bold text-app-text">
             {formatCurrency(invoice.total)}
           </strong>
           <p
             className={cn(
-              'mt-3 text-sm font-semibold text-brand-400',
-              exceeded && 'text-danger-text',
+              'mt-3 text-sm font-semibold tabular-nums',
+              hasLimit ? limitTone.textClass : 'text-app-muted',
             )}
           >
             {usageLabel}

@@ -572,7 +572,7 @@ export function TransactionsPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  className="h-10 w-full rounded-2xl border-brand-800/65 bg-brand-950/25 text-[0.8rem] font-semibold text-brand-400 hover:bg-brand-900/45"
+                  className="h-10 w-full rounded-2xl border-accent-border bg-accent-surface/60 text-[0.8rem] font-semibold text-accent-text hover:bg-accent-surface"
                   disabled={loadingMore}
                   onClick={() => void handleLoadMoreClick()}
                 >

@@ -150,16 +150,16 @@ export function GeneralPreferencesContent({
   return (
     <div className={cn('space-y-4', isDialog && 'space-y-5')}>
       <section aria-label="Resumo das preferências">
-        <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-brand-800/65 bg-brand-950/30 shadow-lg shadow-black/15">
+        <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-accent-border bg-accent-surface/55 shadow-lg shadow-black/10">
           <div className="min-w-0 border-r border-app-border p-2.5">
             <p className="text-[0.62rem] leading-3 text-app-muted">Moeda</p>
-            <p className="mt-1 truncate text-[0.74rem] font-semibold leading-4 text-brand-400">
+            <p className="mt-1 truncate text-[0.74rem] font-semibold leading-4 text-accent-text">
               {preferences.currency}
             </p>
           </div>
           <div className="min-w-0 p-2.5">
             <p className="text-[0.62rem] leading-3 text-app-muted">Data</p>
-            <p className="mt-1 truncate text-[0.74rem] font-semibold leading-4 text-brand-400">
+            <p className="mt-1 truncate text-[0.74rem] font-semibold leading-4 text-accent-text">
               {preferences.dateFormat}
             </p>
           </div>

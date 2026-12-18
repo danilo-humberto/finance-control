@@ -1,5 +1,6 @@
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 import { MoreHorizontal } from 'lucide-react';
 
 import {
@@ -29,6 +30,7 @@ export function CreditCardListItem({
   const usedPercentage =
     card.limit > 0 ? Math.floor((card.used / card.limit) * 100) : 0;
   const progress = Math.min(Math.max(usedPercentage, 0), 100);
+  const limitTone = getLimitUsageTone(usedPercentage);
 
   return (
     <article className="grid grid-cols-[5.75rem_1fr] gap-2.5 rounded-2xl border border-app-border bg-app-surface/75 p-2.5 shadow-lg shadow-black/15">
@@ -52,10 +54,10 @@ export function CreditCardListItem({
           </button>
         </div>
 
-        <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+        <div className="mt-1.5 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[0.66rem] leading-3 text-app-muted">Fatura atual</p>
-            <p className="truncate text-[0.98rem] font-bold leading-5 text-app-text">
+            <p className="currency-value text-[0.95rem] font-bold leading-5 text-app-text">
               {formatCurrency(card.currentInvoiceTotal)}
             </p>
             <p className="truncate text-[0.66rem] leading-3 text-app-muted">
@@ -63,13 +65,13 @@ export function CreditCardListItem({
             </p>
           </div>
 
-          <div className="min-w-0 text-right">
+          <div className="shrink-0 text-right">
             <p className="text-[0.6rem] leading-3 text-app-muted">Limite</p>
-            <p className="truncate text-[0.7rem] font-semibold leading-3 text-app-text">
+            <p className="currency-value text-[0.7rem] font-semibold leading-3 text-app-text">
               {formatCurrency(card.limit)}
             </p>
             <p className="mt-0.5 text-[0.6rem] leading-3 text-app-muted">Utilizado</p>
-            <p className="truncate text-[0.7rem] font-semibold leading-3 text-brand-400">
+            <p className={cn('currency-value text-[0.7rem] font-semibold leading-3', limitTone.textClass)}>
               {formatCurrency(card.used)}
             </p>
           </div>
@@ -86,13 +88,13 @@ export function CreditCardListItem({
           >
             <div
               className={cn(
-                'h-full rounded-full',
-                progress > 0 ? 'bg-brand-500' : 'bg-transparent',
+                'h-full rounded-full transition-all',
+                progress > 0 ? limitTone.barClass : 'bg-transparent',
               )}
               style={{ width: `${progress}%` }}
             />
           </div>
-          <span className="w-7 text-right text-[0.66rem] font-medium text-brand-400">
+          <span className={cn('w-8 shrink-0 text-right text-[0.66rem] font-medium tabular-nums', limitTone.textClass)}>
             {progress}%
           </span>
         </div>

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 
 import {
   defaultCardColor,
@@ -354,6 +355,7 @@ type DesktopCardItemProps = {
 function DesktopCardItem({ card, onSelect, selected }: DesktopCardItemProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const progress = clampPercentage(card.usedPercentage);
+  const limitTone = getLimitUsageTone(card.usedPercentage);
 
   return (
     <button
@@ -399,11 +401,11 @@ function DesktopCardItem({ card, onSelect, selected }: DesktopCardItemProps) {
           aria-valuenow={progress}
         >
           <div
-            className="h-full rounded-full bg-brand-500"
+            className={cn('h-full rounded-full transition-all', limitTone.barClass)}
             style={{ width: `${progress}%` }}
           />
         </div>
-        <span className="w-12 text-right text-xs font-semibold text-brand-400">
+        <span className={cn('w-12 shrink-0 text-right text-xs font-semibold tabular-nums', limitTone.textClass)}>
           {progress}%
         </span>
       </div>
@@ -529,6 +531,7 @@ function CardDetailsPanel({
   }
 
   const progress = clampPercentage(card.usedPercentage);
+  const limitTone = getLimitUsageTone(card.usedPercentage);
 
   return (
     <aside
@@ -591,7 +594,7 @@ function CardDetailsPanel({
       <div className="mt-5">
         <div className="flex items-center justify-between gap-3 text-xs">
           <span className="font-semibold text-app-text">Uso do limite</span>
-          <span className="font-semibold text-brand-400">{progress}%</span>
+          <span className={cn('font-semibold tabular-nums', limitTone.textClass)}>{progress}%</span>
         </div>
         <div
           className="mt-2 h-2 overflow-hidden rounded-full bg-app-elevated"
@@ -602,7 +605,7 @@ function CardDetailsPanel({
           aria-valuenow={progress}
         >
           <div
-            className="h-full rounded-full bg-brand-500"
+            className={cn('h-full rounded-full transition-all', limitTone.barClass)}
             style={{ width: `${progress}%` }}
           />
         </div>

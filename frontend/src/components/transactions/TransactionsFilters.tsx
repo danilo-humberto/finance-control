@@ -70,7 +70,7 @@ export function TransactionsFilters({
         >
           <SlidersHorizontal
             aria-hidden="true"
-            className="h-4 w-4 text-brand-400"
+            className="h-4 w-4 text-neutral-text"
           />
           <span>Filtros</span>
         </button>
@@ -89,7 +89,7 @@ export function TransactionsFilters({
               className={cn(
                 'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3 text-[0.76rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                 isActive
-                  ? 'border-brand-700/75 bg-brand-950/45 text-brand-400'
+                  ? 'border-accent-border bg-accent-surface text-accent-text'
                   : 'border-app-border bg-app-surface/70 text-app-muted hover:bg-app-elevated hover:text-app-text',
               )}
             >

@@ -155,7 +155,7 @@ function DesktopSidebar({
   const themeLabel = resolvedTheme === 'dark' ? 'Tema claro' : 'Tema escuro';
 
   return (
-    <aside className="fixed inset-y-4 left-4 z-30 hidden w-72 rounded-2xl border border-app-border bg-app-surface/95 px-4 py-5 shadow-2xl shadow-black/40 backdrop-blur-sm lg:flex lg:flex-col">
+    <aside className="fixed inset-y-4 left-4 z-30 hidden w-72 rounded-2xl border border-app-border bg-app-surface/95 px-4 py-5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:shadow-2xl dark:shadow-black/40 lg:flex lg:flex-col">
       <div className="flex items-center gap-3 px-2">
         <img
           src="/icons/icon-96x96.png"
@@ -223,7 +223,7 @@ function DesktopSidebarLink({ item }: DesktopSidebarLinkProps) {
         cn(
           'flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
           isActive
-            ? 'bg-brand-500/15 text-brand-400'
+            ? 'bg-accent-surface text-accent-text'
             : 'text-app-muted hover:bg-app-elevated hover:text-app-text',
         )
       }

@@ -11,7 +11,6 @@ import {
   BookOpen,
   CalendarDays,
   Car,
-  ChevronDown,
   CircleDollarSign,
   CreditCard,
   Gift,
@@ -26,13 +25,9 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 
-const PurchaseDesktopSelect = lazy(() =>
-  import('./PurchaseDesktopSelect').then((module) => ({
-    default: module.PurchaseDesktopSelect,
-  })),
-);
+import { PurchaseDesktopSelect } from './PurchaseDesktopSelect';
 
 export type PurchaseCardOption = {
   id: string;
@@ -72,7 +67,6 @@ type PurchaseDetailsCardProps = {
   errorCards: string | null;
   errorCategories: string | null;
   isRecurring?: boolean;
-  useDesktopControls?: boolean;
   onCardChange: (value: string) => void;
   onCategoryChange: (value: string) => void;
   onPaymentMethodChange: (value: PaymentMethod) => void;
@@ -124,7 +118,6 @@ export function PurchaseDetailsCard({
   errorCards,
   errorCategories,
   isRecurring = false,
-  useDesktopControls = false,
   onCardChange,
   onCategoryChange,
   onPaymentMethodChange,
@@ -180,26 +173,26 @@ export function PurchaseDetailsCard({
               type="button"
               onClick={() => onTransactionTypeChange('EXPENSE')}
               className={cn(
-                'flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                'flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                 transactionType === 'EXPENSE'
-                  ? 'bg-brand-950/85 text-app-text'
-                  : 'text-app-muted hover:text-app-text',
+                  ? 'border-danger-border bg-danger-surface text-danger-text'
+                  : 'border-transparent text-app-muted hover:text-app-text',
               )}
             >
-              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-red-400" />
+              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-danger" />
               Despesa
             </button>
             <button
               type="button"
               onClick={() => onTransactionTypeChange('INCOME')}
               className={cn(
-                'flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                'flex h-8 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                 transactionType === 'INCOME'
-                  ? 'bg-brand-950/85 text-app-text'
-                  : 'text-app-muted hover:text-app-text',
+                  ? 'border-success-border bg-success-surface text-success-text'
+                  : 'border-transparent text-app-muted hover:text-app-text',
               )}
             >
-              <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-brand-400" />
+              <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-success" />
               Receita
             </button>
           </div>
@@ -212,12 +205,11 @@ export function PurchaseDetailsCard({
           options={paymentMethodOptions}
           leading={
             isCreditCard ? (
-              <CreditCard aria-hidden="true" className="h-4 w-4 text-brand-400" />
+              <CreditCard aria-hidden="true" className="h-4 w-4 text-neutral-text" />
             ) : (
-              <Wallet aria-hidden="true" className="h-4 w-4 text-brand-400" />
+              <Wallet aria-hidden="true" className="h-4 w-4 text-neutral-text" />
             )
           }
-          useDesktopControl={useDesktopControls}
           onChange={(value) => onPaymentMethodChange(value as PaymentMethod)}
         />
 
@@ -240,7 +232,7 @@ export function PurchaseDetailsCard({
                   {selectedCard.logo}
                 </span>
               ) : (
-                <CreditCard aria-hidden="true" className="h-4 w-4 text-brand-400" />
+                <CreditCard aria-hidden="true" className="h-4 w-4 text-neutral-text" />
               )
             }
             helper={
@@ -250,7 +242,6 @@ export function PurchaseDetailsCard({
                 : null)
             }
             disabled={loadingCards || cards.length === 0}
-            useDesktopControl={useDesktopControls}
             onChange={onCardChange}
           />
         ) : null}
@@ -281,7 +272,6 @@ export function PurchaseDetailsCard({
               : null)
           }
           disabled={loadingCategories || categories.length === 0}
-          useDesktopControl={useDesktopControls}
           onChange={onCategoryChange}
         />
 
@@ -310,7 +300,6 @@ export function PurchaseDetailsCard({
               />
             }
             disabled={loadingCategories}
-            useDesktopControl={useDesktopControls}
             onChange={onSubcategoryChange ?? (() => {})}
           />
         ) : null}
@@ -325,13 +314,12 @@ export function PurchaseDetailsCard({
               label: invoice.label,
               detail: formatDateLabel(invoice.detail),
             }))}
-            leading={<CalendarDays aria-hidden="true" className="h-4 w-4 text-brand-400" />}
+            leading={<CalendarDays aria-hidden="true" className="h-4 w-4 text-neutral-text" />}
             selectedDetail={
               selectedInvoice ? formatDateLabel(selectedInvoice.detail) : undefined
             }
             helper={isRecurring ? 'Primeira cobrança projetada. As faturas seguintes serão calculadas mensalmente.' : undefined}
             disabled={invoices.length === 0}
-            useDesktopControl={useDesktopControls}
             onChange={onInvoiceChange}
           />
         ) : null}
@@ -349,7 +337,6 @@ type PurchaseSelectRowProps = {
   helper?: string | null;
   selectedDetail?: string;
   disabled?: boolean;
-  useDesktopControl?: boolean;
   onChange: (value: string) => void;
 };
 
@@ -362,102 +349,28 @@ function PurchaseSelectRow({
   helper,
   selectedDetail,
   disabled = false,
-  useDesktopControl = false,
   onChange,
 }: PurchaseSelectRowProps) {
-  const selectedOption = options.find((option) => option.id === value);
-  const detail = selectedDetail ?? selectedOption?.detail;
-
   return (
     <div className="space-y-1.5">
       <Label className="block text-[0.72rem] font-medium leading-none text-app-muted">
         {label}
       </Label>
-      {useDesktopControl ? (
-        <Suspense
-          fallback={
-            <PurchaseSelectControlFallback
-              detail={detail}
-              label={selectedOption?.label ?? placeholder}
-              leading={leading}
-            />
-          }
-        >
-          <PurchaseDesktopSelect
-            ariaLabel={label}
-            value={value}
-            placeholder={placeholder}
-            options={options}
-            leading={leading}
-            selectedDetail={selectedDetail}
-            disabled={disabled}
-            onChange={onChange}
-          />
-        </Suspense>
-      ) : (
-        <label className="relative flex h-10 w-full items-center gap-2.5 rounded-xl border border-app-border bg-app-bg/35 px-3 text-left transition-colors hover:bg-app-elevated focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center">
-            {leading}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[0.8rem] font-semibold text-app-text">
-            {selectedOption?.label ?? placeholder}
-            {detail ? (
-              <span className="ml-1 font-medium text-app-muted">({detail})</span>
-            ) : null}
-          </span>
-          <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-app-muted" />
-          <select
-            aria-label={label}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => onChange(event.target.value)}
-            className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
-          >
-            {options.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-                {option.detail ? ` (${option.detail})` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <PurchaseDesktopSelect
+        ariaLabel={label}
+        value={value}
+        placeholder={placeholder}
+        options={options}
+        leading={leading}
+        selectedDetail={selectedDetail}
+        disabled={disabled}
+        onChange={onChange}
+      />
       {helper ? (
         <p className="px-0.5 text-[0.68rem] leading-4 text-app-muted">
           {helper}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-function PurchaseSelectControlFallback({
-  detail,
-  label,
-  leading,
-}: {
-  detail?: string;
-  label: string;
-  leading: ReactNode;
-}) {
-  return (
-    <div
-      aria-busy="true"
-      className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-app-border bg-app-bg/35 px-3 text-left"
-    >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center">
-        {leading}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-[0.8rem] font-semibold text-app-text">
-        {label}
-        {detail ? (
-          <span className="ml-1 font-medium text-app-muted">({detail})</span>
-        ) : null}
-      </span>
-      <ChevronDown
-        aria-hidden="true"
-        className="h-4 w-4 shrink-0 text-app-muted"
-      />
     </div>
   );
 }

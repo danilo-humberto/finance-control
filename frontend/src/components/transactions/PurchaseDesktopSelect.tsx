@@ -39,12 +39,13 @@ export function PurchaseDesktopSelect({
   const [open, setOpen] = useState(false);
   const normalizedValue = value === '' ? EMPTY_VALUE : value;
   const selectedOption = options.find((option) => option.id === value);
+  const selectValue = selectedOption ? normalizedValue : undefined;
   const detail = selectedDetail ?? selectedOption?.detail;
 
   return (
     <Select
       open={open}
-      value={normalizedValue}
+      value={selectValue}
       disabled={disabled}
       onOpenChange={setOpen}
       onValueChange={(val) => onChange(val === EMPTY_VALUE ? '' : val)}

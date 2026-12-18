@@ -45,6 +45,20 @@ module.exports = {
           text: 'rgb(var(--color-danger-text) / <alpha-value>)',
           border: 'rgb(var(--color-danger-border) / <alpha-value>)',
         },
+        neutral: {
+          surface: 'rgb(var(--color-neutral-surface) / <alpha-value>)',
+          text: 'rgb(var(--color-neutral-text) / <alpha-value>)',
+          border: 'rgb(var(--color-neutral-border) / <alpha-value>)',
+        },
+        accent: {
+          surface: 'rgb(var(--color-accent-surface) / <alpha-value>)',
+          text: 'rgb(var(--color-accent-text) / <alpha-value>)',
+          border: 'rgb(var(--color-accent-border) / <alpha-value>)',
+        },
+        nav: {
+          surface: 'rgb(var(--color-nav-surface) / <alpha-value>)',
+          border: 'rgb(var(--color-nav-border) / <alpha-value>)',
+        },
       },
     },
   },

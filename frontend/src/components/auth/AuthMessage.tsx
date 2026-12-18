@@ -8,7 +8,7 @@ type AuthMessageProps = {
 const toneClasses = {
   error: 'border-danger-border bg-danger-surface text-danger-text',
   success: 'border-success-border bg-success-surface text-success-text',
-  info: 'border-brand-800/70 bg-brand-950/30 text-app-muted',
+  info: 'border-accent-border bg-accent-surface/65 text-app-text',
 };
 
 export function AuthMessage({ tone, children }: AuthMessageProps) {

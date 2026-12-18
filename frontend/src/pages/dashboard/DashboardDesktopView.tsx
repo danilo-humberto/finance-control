@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 import {
   type DashboardCurrentInvoice,
   type DashboardRecentTransaction,
@@ -566,6 +567,7 @@ function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const isPaid = invoice.status === 'PAID';
   const progress = clampPercentage(invoice.usedPercentage);
+  const limitTone = getLimitUsageTone(invoice.usedPercentage);
   const invoiceUrl = `/invoices?creditCardId=${encodeURIComponent(
     invoice.creditCardId,
   )}&month=${invoice.month}&year=${invoice.year}`;
@@ -604,19 +606,19 @@ function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
         </div>
       </div>
 
-      <strong className="mt-4 block text-2xl font-bold leading-none text-app-text">
+      <strong className="currency-kpi mt-4 block font-bold text-app-text">
         {formatCurrency(invoice.openAmount)}
       </strong>
       {isPaid && invoice.paidAmount > 0 ? (
-        <p className="mt-1.5 text-xs text-success-text">
+        <p className="currency-value mt-1.5 text-xs text-success-text">
           Fatura paga ({formatCurrency(invoice.paidAmount)})
         </p>
       ) : null}
       <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-        <span className="font-semibold text-brand-400">
+        <span className={cn('font-semibold tabular-nums', limitTone.textClass)}>
           {progress}% utilizado
         </span>
-        <span className="truncate text-app-muted">
+        <span className="currency-value text-app-muted">
           Limite: {formatCurrency(invoice.limit)}
         </span>
       </div>
@@ -629,7 +631,7 @@ function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
         aria-valuenow={progress}
       >
         <div
-          className="h-full rounded-full bg-brand-500"
+          className={cn('h-full rounded-full transition-all', limitTone.barClass)}
           style={{ width: `${progress}%` }}
         />
       </div>

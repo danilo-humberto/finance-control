@@ -160,7 +160,6 @@ export function TransactionForm({
       errorCards={errorCards}
       errorCategories={errorCategories}
       isRecurring={paymentMode === 'recurring'}
-      useDesktopControls={presentation === 'dialog'}
       onCardChange={onCardChange}
       onCategoryChange={onCategoryChange}
       onPaymentMethodChange={onPaymentMethodChange}

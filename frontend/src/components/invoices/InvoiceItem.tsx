@@ -76,7 +76,7 @@ export function InvoiceItem({ item, onActionClick }: InvoiceItemProps) {
       className="flex min-h-[3.8rem] w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-app-elevated/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
     >
       <span
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-950/80 text-brand-400"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-surface text-neutral-text"
         style={{ color: item.category.color || defaultColor }}
       >
         <Icon aria-hidden="true" className="h-4 w-4" />
@@ -90,17 +90,17 @@ export function InvoiceItem({ item, onActionClick }: InvoiceItemProps) {
           {item.category.name} {'\u2022'}{' '}
           {formatDateLabel(formatIsoDateToBr(item.transaction.purchaseDate))}
         </span>
-        <span className="mt-0.5 flex items-center gap-1 truncate text-[0.68rem] font-medium leading-4 text-brand-400">{isRecurring ? <Repeat aria-hidden="true" className="h-3 w-3 shrink-0" /> : null}{installmentLabel}</span>
+        <span className="mt-0.5 flex items-center gap-1 truncate text-[0.68rem] font-medium leading-4 text-accent-text">{isRecurring ? <Repeat aria-hidden="true" className="h-3 w-3 shrink-0" /> : null}{installmentLabel}</span>
       </span>
 
       <Badge
-        variant={item.status === 'PAID' ? 'success' : 'muted'}
+        variant={item.status === 'PAID' ? 'success' : 'neutral'}
         className="hidden shrink-0 rounded-md px-1.5 py-0.5 text-[0.6rem] font-medium min-[375px]:inline-flex"
       >
         {statusLabel[item.status]}
       </Badge>
 
-      <span className="w-[3.95rem] shrink-0 text-right text-[0.76rem] font-semibold text-app-text">
+      <span className="currency-compact text-right font-semibold text-app-text">
         {formatCurrency(item.amount)}
       </span>
 

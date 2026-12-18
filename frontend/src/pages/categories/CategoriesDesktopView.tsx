@@ -211,7 +211,7 @@ export function CategoriesDesktopView({
                 className={cn(
                   "flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                   isActive
-                    ? "border-brand-700/75 bg-brand-950/45 text-brand-400"
+                    ? "border-accent-border bg-accent-surface text-accent-text"
                     : "border-app-border bg-app-surface/70 text-app-muted hover:bg-app-elevated hover:text-app-text",
                 )}
               >
