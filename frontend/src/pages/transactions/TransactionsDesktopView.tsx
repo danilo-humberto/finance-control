@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  CalendarClock,
   ChevronDown,
   CreditCard,
   Edit3,
@@ -32,7 +33,7 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
 
 export type DesktopTransactionGroup = {
-  key: 'today' | 'yesterday' | 'week' | 'older';
+  key: 'future' | 'today' | 'yesterday' | 'week' | 'older';
   label: string;
   transactions: TransactionListItemData[];
 };
@@ -81,6 +82,7 @@ const filterOptions: FilterOption[] = [
   { value: 'expense', label: 'Saídas', icon: ArrowDown },
   { value: 'card', label: 'Cartão', icon: CreditCard },
   { value: 'pix', label: 'PIX', icon: Wallet },
+  { value: 'future', label: 'Futuros', icon: CalendarClock },
 ];
 
 export function TransactionsDesktopView({
@@ -212,7 +214,8 @@ function DesktopTransactionsSummary({
     >
       {items.map((item) => {
         const Icon = item.icon;
-        const isDanger = item.tone === 'expense' || (item.tone === 'balance' && item.value < 0);
+        const isNegativeBalance = item.tone === 'balance' && item.value < 0;
+        const isDanger = item.tone === 'expense' || isNegativeBalance;
 
         return (
           <article
@@ -235,6 +238,7 @@ function DesktopTransactionsSummary({
                   isDanger && 'text-red-400',
                 )}
               >
+                {isNegativeBalance ? '-' : ''}
                 {formatCurrency(Math.abs(item.value))}
               </p>
             </div>

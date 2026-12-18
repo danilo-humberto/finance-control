@@ -1,20 +1,15 @@
 import { api } from '@/lib/api';
-import { getCreditCards } from '@/services/creditCardsService';
-import { getInvoice } from '@/services/invoicesService';
-import { getTransactions } from '@/services/transactionsService';
 import {
   type DashboardCurrentInvoice,
   type DashboardMonthlyCategoryExpenses,
   type DashboardRecentTransaction,
+  type DashboardSummary,
 } from '@/types/dashboard';
-import { type CreditCard } from '@/types/credit-card';
-import { type Invoice, type InvoiceInstallment } from '@/types/invoice';
-import { type PaymentMethod, type Transaction } from '@/types/transaction';
 import {
-  getCurrentInvoiceMonthYear,
-  getInvoiceClosingDateLabel,
-  getInvoiceDueDateLabel,
-} from '@/utils/invoiceCycle';
+  type InstallmentStatus,
+  type PaymentMethod,
+  type Transaction,
+} from '@/types/transaction';
 
 const defaultColor = '#22c55e';
 
@@ -26,6 +21,67 @@ const paymentMethodLabel: Record<PaymentMethod, string> = {
   OTHER: 'Outro',
 };
 
+type ApiResponse<T> = T | { data: T };
+
+type ApiDashboardInvoiceSummary = {
+  id: string;
+  creditCardId: string;
+  cardName: string;
+  cardColor: string | null;
+  status: InstallmentStatus;
+  total: number;
+  openAmount: number;
+  paidAmount: number;
+  limit: number;
+  usedLimit: number;
+  availableLimit: number;
+  usedPercentage: number;
+  dueDate: string;
+  closingDate: string;
+  month: number;
+  year: number;
+};
+
+type ApiDashboardSummaryResponse = {
+  month: number;
+  year: number;
+  kpis: {
+    openInvoicesTotal: number;
+    committedLimitTotal: number;
+    totalCreditLimit: number;
+    committedLimitPercentage: number;
+    monthlyExpenses: number;
+    previousMonthExpenses: number;
+    monthlyExpensesChangePercent: number | null;
+    monthlyIncome: number;
+    monthlyBalance: number;
+    nextInvoice: {
+      creditCardId: string;
+      cardName: string;
+      cardColor: string | null;
+      openAmount: number;
+      dueDate: string;
+      month: number;
+      year: number;
+    } | null;
+  };
+  currentInvoices: ApiDashboardInvoiceSummary[];
+  expensesByCategory: DashboardMonthlyCategoryExpenses;
+  recentTransactions: Transaction[];
+};
+
+function unwrapResponseData<T>(responseData: ApiResponse<T>) {
+  if (
+    responseData &&
+    typeof responseData === 'object' &&
+    'data' in responseData
+  ) {
+    return responseData.data;
+  }
+
+  return responseData;
+}
+
 function getCardLogo(name: string) {
   return name
     .split(' ')
@@ -36,7 +92,7 @@ function getCardLogo(name: string) {
     .toUpperCase();
 }
 
-function formatPurchaseDate(value: string) {
+function formatIsoDateToBr(value: string) {
   const [date] = value.split('T');
   const [year, month, day] = date.split('-');
 
@@ -45,48 +101,6 @@ function formatPurchaseDate(value: string) {
   }
 
   return `${day}/${month}/${year}`;
-}
-
-function sumInstallmentsByStatus(
-  items: InvoiceInstallment[],
-  status: InvoiceInstallment['status'],
-) {
-  return items
-    .filter((item) => item.status === status)
-    .reduce((total, item) => total + item.amount, 0);
-}
-
-function toDashboardInvoice(
-  card: CreditCard,
-  invoice: Invoice,
-): DashboardCurrentInvoice {
-  const total = invoice.total || invoice.items.reduce((sum, item) => sum + item.amount, 0);
-  const limit = Number(card.limitAmount) || 0;
-  const usedPercentage = limit > 0 ? Math.round((total / limit) * 100) : 0;
-
-  return {
-    id: `${card.id}-${invoice.month}-${invoice.year}`,
-    creditCardId: card.id,
-    cardName: card.name,
-    cardLogo: getCardLogo(card.name) || 'CC',
-    cardColor: card.color || defaultColor,
-    status: 'OPEN',
-    total,
-    openAmount: sumInstallmentsByStatus(invoice.items, 'OPEN') || total,
-    paidAmount: sumInstallmentsByStatus(invoice.items, 'PAID'),
-    canceledAmount: sumInstallmentsByStatus(invoice.items, 'CANCELED'),
-    dueDate: getInvoiceDueDateLabel(card.dueDay, invoice.month, invoice.year),
-    closingDate: getInvoiceClosingDateLabel(
-      card.closingDay,
-      card.dueDay,
-      invoice.month,
-      invoice.year,
-    ),
-    limit,
-    usedPercentage,
-    month: invoice.month,
-    year: invoice.year,
-  };
 }
 
 function getPaymentLabel(transaction: Transaction) {
@@ -109,57 +123,67 @@ function toDashboardTransaction(
     categoryIcon: transaction.category?.icon,
     categoryColor: transaction.category?.color,
     paymentLabel: getPaymentLabel(transaction),
-    dateLabel: formatPurchaseDate(transaction.purchaseDate),
+    dateLabel: formatIsoDateToBr(transaction.purchaseDate),
     amount: isExpense ? -Math.abs(transaction.amount) : Math.abs(transaction.amount),
     transactionType: transaction.transactionType,
     paymentMethod: transaction.paymentMethod,
   };
 }
 
-export async function getDashboardInvoices() {
-  const cards = await getCreditCards();
-  const activeCards = cards.filter((card) => card.isActive !== false);
+function toDashboardInvoice(
+  invoice: ApiDashboardInvoiceSummary,
+): DashboardCurrentInvoice {
+  return {
+    id: invoice.id,
+    creditCardId: invoice.creditCardId,
+    cardName: invoice.cardName,
+    cardLogo: getCardLogo(invoice.cardName) || 'CC',
+    cardColor: invoice.cardColor || defaultColor,
+    status: invoice.status,
+    total: invoice.total,
+    openAmount: invoice.openAmount,
+    paidAmount: invoice.paidAmount,
+    canceledAmount: 0,
+    dueDate: formatIsoDateToBr(invoice.dueDate),
+    closingDate: formatIsoDateToBr(invoice.closingDate),
+    limit: invoice.limit,
+    usedLimit: invoice.usedLimit,
+    availableLimit: invoice.availableLimit,
+    usedPercentage: invoice.usedPercentage,
+    month: invoice.month,
+    year: invoice.year,
+  };
+}
 
-  const invoices = await Promise.all(
-    activeCards.map(async (card) => {
-      const { month, year } = getCurrentInvoiceMonthYear(
-        card.closingDay,
-        card.dueDay,
-      );
-      const invoice = await getInvoice({
-        month,
-        year,
-        creditCardId: card.id,
-      });
-
-      return toDashboardInvoice(card, invoice);
-    }),
+export async function getDashboardSummary(params?: {
+  month?: number;
+  year?: number;
+}): Promise<DashboardSummary> {
+  const response = await api.get<ApiResponse<ApiDashboardSummaryResponse>>(
+    '/dashboard/summary',
+    {
+      params,
+    },
   );
+  const data = unwrapResponseData(response.data);
 
-  return invoices;
-}
-
-export async function getDashboardRecentTransactions() {
-  const transactions = await getTransactions({
-    page: 1,
-    limit: 5,
-  });
-
-  return transactions.items.map(toDashboardTransaction);
-}
-
-type ApiResponse<T> = T | { data: T };
-
-function unwrapResponseData<T>(responseData: ApiResponse<T>) {
-  if (
-    responseData &&
-    typeof responseData === 'object' &&
-    'data' in responseData
-  ) {
-    return responseData.data;
-  }
-
-  return responseData;
+  return {
+    month: data.month,
+    year: data.year,
+    kpis: {
+      ...data.kpis,
+      nextInvoice: data.kpis.nextInvoice
+        ? {
+            ...data.kpis.nextInvoice,
+            cardColor: data.kpis.nextInvoice.cardColor || defaultColor,
+            dueDate: formatIsoDateToBr(data.kpis.nextInvoice.dueDate),
+          }
+        : null,
+    },
+    currentInvoices: data.currentInvoices.map(toDashboardInvoice),
+    expensesByCategory: data.expensesByCategory,
+    recentTransactions: data.recentTransactions.map(toDashboardTransaction),
+  };
 }
 
 export async function getDashboardMonthlyCategoryExpenses(

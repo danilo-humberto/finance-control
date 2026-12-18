@@ -28,6 +28,13 @@ export type PayInvoiceResult = {
   paidCount: number;
 };
 
+export type ReopenInvoiceResult = {
+  month: number;
+  year: number;
+  creditCardId: string | null;
+  reopenedCount: number;
+};
+
 export async function getInvoice(filters: InvoiceFilters) {
   const response = await api.get<ApiResponse<Invoice>>('/invoices', {
     params: filters,
@@ -39,6 +46,15 @@ export async function getInvoice(filters: InvoiceFilters) {
 export async function payInvoice(payload: PayInvoicePayload) {
   const response = await api.patch<ApiResponse<PayInvoiceResult>>(
     '/invoices/pay',
+    payload,
+  );
+
+  return unwrapResponseData(response.data);
+}
+
+export async function reopenInvoice(payload: PayInvoicePayload) {
+  const response = await api.patch<ApiResponse<ReopenInvoiceResult>>(
+    '/invoices/reopen',
     payload,
   );
 

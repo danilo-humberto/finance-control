@@ -1,6 +1,13 @@
 import { Label } from '@/components/ui/Label';
 import { usePreferences } from '@/hooks/usePreferences';
+import { cn } from '@/lib/utils';
 import {
+  type PaymentMethod,
+  type TransactionType,
+} from '@/types/transaction';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
   Car,
@@ -16,6 +23,7 @@ import {
   Tag,
   User,
   Utensils,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { lazy, Suspense, type ReactNode } from 'react';
@@ -53,6 +61,8 @@ type PurchaseDetailsCardProps = {
   categories: PurchaseCategoryOption[];
   subcategories?: PurchaseCategoryOption[];
   invoices: PurchaseInvoiceOption[];
+  paymentMethod: PaymentMethod;
+  transactionType: TransactionType;
   selectedCardId: string;
   selectedCategoryId: string;
   selectedSubcategoryId?: string;
@@ -65,8 +75,10 @@ type PurchaseDetailsCardProps = {
   useDesktopControls?: boolean;
   onCardChange: (value: string) => void;
   onCategoryChange: (value: string) => void;
+  onPaymentMethodChange: (value: PaymentMethod) => void;
   onSubcategoryChange?: (value: string) => void;
   onInvoiceChange: (value: string) => void;
+  onTransactionTypeChange: (value: TransactionType) => void;
 };
 
 type SelectOption = {
@@ -101,6 +113,8 @@ export function PurchaseDetailsCard({
   categories,
   subcategories,
   invoices,
+  paymentMethod,
+  transactionType,
   selectedCardId,
   selectedCategoryId,
   selectedSubcategoryId,
@@ -113,10 +127,28 @@ export function PurchaseDetailsCard({
   useDesktopControls = false,
   onCardChange,
   onCategoryChange,
+  onPaymentMethodChange,
   onSubcategoryChange,
   onInvoiceChange,
+  onTransactionTypeChange,
 }: PurchaseDetailsCardProps) {
   const { formatDateLabel } = usePreferences();
+  const isCreditCard = paymentMethod === 'CREDIT_CARD';
+  const paymentMethodOptions: SelectOption[] =
+    transactionType === 'INCOME'
+      ? [
+          { id: 'PIX', label: 'Pix' },
+          { id: 'DEBIT', label: 'Débito / Conta' },
+          { id: 'CASH', label: 'Dinheiro' },
+          { id: 'OTHER', label: 'Outro' },
+        ]
+      : [
+          { id: 'CREDIT_CARD', label: 'Cartão de crédito' },
+          { id: 'PIX', label: 'Pix' },
+          { id: 'DEBIT', label: 'Débito' },
+          { id: 'CASH', label: 'Dinheiro' },
+          { id: 'OTHER', label: 'Outro' },
+        ];
   const selectedCard = cards.find((card) => card.id === selectedCardId);
   const selectedCategory = categories.find(
     (category) => category.id === selectedCategoryId,
@@ -139,37 +171,89 @@ export function PurchaseDetailsCard({
       </h2>
 
       <div className="space-y-2.5 rounded-2xl border border-app-border bg-app-surface/75 p-2.5 shadow-lg shadow-black/15">
+        <div className="space-y-1.5">
+          <Label className="block text-[0.72rem] font-medium leading-none text-app-muted">
+            Tipo de lançamento
+          </Label>
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-app-border bg-app-bg/35 p-1">
+            <button
+              type="button"
+              onClick={() => onTransactionTypeChange('EXPENSE')}
+              className={cn(
+                'flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                transactionType === 'EXPENSE'
+                  ? 'bg-brand-950/85 text-app-text'
+                  : 'text-app-muted hover:text-app-text',
+              )}
+            >
+              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-red-400" />
+              Despesa
+            </button>
+            <button
+              type="button"
+              onClick={() => onTransactionTypeChange('INCOME')}
+              className={cn(
+                'flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                transactionType === 'INCOME'
+                  ? 'bg-brand-950/85 text-app-text'
+                  : 'text-app-muted hover:text-app-text',
+              )}
+            >
+              <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-brand-400" />
+              Receita
+            </button>
+          </div>
+        </div>
+
         <PurchaseSelectRow
-          label="Cartão"
-          value={selectedCardId}
-          placeholder={loadingCards ? 'Carregando cartões...' : 'Selecione um cartão'}
-          options={cards.map((card) => ({
-            id: card.id,
-            label: card.name,
-          }))}
+          label="Meio de pagamento"
+          value={paymentMethod}
+          placeholder="Selecione o meio"
+          options={paymentMethodOptions}
           leading={
-            selectedCard ? (
-              <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                style={{ backgroundColor: selectedCard.color }}
-                aria-hidden="true"
-              >
-                {selectedCard.logo}
-              </span>
-            ) : (
+            isCreditCard ? (
               <CreditCard aria-hidden="true" className="h-4 w-4 text-brand-400" />
+            ) : (
+              <Wallet aria-hidden="true" className="h-4 w-4 text-brand-400" />
             )
           }
-          helper={
-            errorCards ||
-            (!loadingCards && cards.length === 0
-              ? 'Cadastre um cartão antes de registrar uma compra no crédito.'
-              : null)
-          }
-          disabled={loadingCards || cards.length === 0}
           useDesktopControl={useDesktopControls}
-          onChange={onCardChange}
+          onChange={(value) => onPaymentMethodChange(value as PaymentMethod)}
         />
+
+        {isCreditCard ? (
+          <PurchaseSelectRow
+            label="Cartão"
+            value={selectedCardId}
+            placeholder={loadingCards ? 'Carregando cartões...' : 'Selecione um cartão'}
+            options={cards.map((card) => ({
+              id: card.id,
+              label: card.name,
+            }))}
+            leading={
+              selectedCard ? (
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                  style={{ backgroundColor: selectedCard.color }}
+                  aria-hidden="true"
+                >
+                  {selectedCard.logo}
+                </span>
+              ) : (
+                <CreditCard aria-hidden="true" className="h-4 w-4 text-brand-400" />
+              )
+            }
+            helper={
+              errorCards ||
+              (!loadingCards && cards.length === 0
+                ? 'Cadastre um cartão ativo antes de registrar uma compra no crédito.'
+                : null)
+            }
+            disabled={loadingCards || cards.length === 0}
+            useDesktopControl={useDesktopControls}
+            onChange={onCardChange}
+          />
+        ) : null}
 
         <PurchaseSelectRow
           label="Categoria"
@@ -231,24 +315,26 @@ export function PurchaseDetailsCard({
           />
         ) : null}
 
-        <PurchaseSelectRow
-          label={isRecurring ? "Primeira fatura" : "Fatura"}
-          value={selectedInvoiceId}
-          placeholder="Selecione a fatura"
-          options={invoices.map((invoice) => ({
-            id: invoice.id,
-            label: invoice.label,
-            detail: formatDateLabel(invoice.detail),
-          }))}
-          leading={<CalendarDays aria-hidden="true" className="h-4 w-4 text-brand-400" />}
-          selectedDetail={
-            selectedInvoice ? formatDateLabel(selectedInvoice.detail) : undefined
-          }
-          helper={isRecurring ? 'Primeira cobrança projetada. As faturas seguintes serão calculadas mensalmente.' : undefined}
-          disabled={invoices.length === 0}
-          useDesktopControl={useDesktopControls}
-          onChange={onInvoiceChange}
-        />
+        {isCreditCard ? (
+          <PurchaseSelectRow
+            label={isRecurring ? "Primeira fatura" : "Fatura"}
+            value={selectedInvoiceId}
+            placeholder="Selecione a fatura"
+            options={invoices.map((invoice) => ({
+              id: invoice.id,
+              label: invoice.label,
+              detail: formatDateLabel(invoice.detail),
+            }))}
+            leading={<CalendarDays aria-hidden="true" className="h-4 w-4 text-brand-400" />}
+            selectedDetail={
+              selectedInvoice ? formatDateLabel(selectedInvoice.detail) : undefined
+            }
+            helper={isRecurring ? 'Primeira cobrança projetada. As faturas seguintes serão calculadas mensalmente.' : undefined}
+            disabled={invoices.length === 0}
+            useDesktopControl={useDesktopControls}
+            onChange={onInvoiceChange}
+          />
+        ) : null}
       </div>
     </section>
   );

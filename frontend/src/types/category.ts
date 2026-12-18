@@ -7,6 +7,7 @@ export type Category = {
   color?: string | null;
   type: CategoryType;
   parentId?: string | null;
+  transactionsCount?: number;
   createdAt?: string;
   updatedAt?: string;
 };

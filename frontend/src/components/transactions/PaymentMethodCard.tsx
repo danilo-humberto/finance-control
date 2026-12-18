@@ -7,6 +7,7 @@ export type PaymentMode = 'cash' | 'installments' | 'recurring';
 const maxInstallments = 48;
 
 type PaymentMethodCardProps = {
+  allowInstallments?: boolean;
   paymentMode: PaymentMode;
   installmentCount: number;
   onPaymentModeChange: (mode: PaymentMode) => void;
@@ -14,6 +15,7 @@ type PaymentMethodCardProps = {
 };
 
 export function PaymentMethodCard({
+  allowInstallments = true,
   paymentMode,
   installmentCount,
   onPaymentModeChange,
@@ -34,19 +36,26 @@ export function PaymentMethodCard({
       </h2>
 
       <div className="overflow-hidden rounded-2xl border border-app-border bg-app-surface/75 shadow-lg shadow-black/15">
-        <div className="grid grid-cols-3 gap-1 p-1.5">
+        <div
+          className={cn(
+            'grid gap-1 p-1.5',
+            allowInstallments ? 'grid-cols-3' : 'grid-cols-2',
+          )}
+        >
           <PaymentModeButton
             active={isCash}
             icon={<CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />}
             label="À vista"
             onClick={() => onPaymentModeChange('cash')}
           />
-          <PaymentModeButton
-            active={paymentMode === 'installments'}
-            icon={<Layers3 aria-hidden="true" className="h-4 w-4 shrink-0" />}
-            label="Parcelado"
-            onClick={() => onPaymentModeChange('installments')}
-          />
+          {allowInstallments ? (
+            <PaymentModeButton
+              active={paymentMode === 'installments'}
+              icon={<Layers3 aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              label="Parcelado"
+              onClick={() => onPaymentModeChange('installments')}
+            />
+          ) : null}
           <PaymentModeButton
             active={isRecurring}
             icon={<Repeat aria-hidden="true" className="h-4 w-4 shrink-0" />}

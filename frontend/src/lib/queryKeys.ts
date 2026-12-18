@@ -20,6 +20,8 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
+    summary: (month?: number, year?: number) =>
+      [...queryKeys.dashboard.all, 'summary', { month, year }] as const,
     invoices: () => [...queryKeys.dashboard.all, 'invoices'] as const,
     monthlyCategoryExpenses: (month: number, year: number) =>
       [

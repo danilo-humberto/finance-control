@@ -80,7 +80,9 @@ export function TransactionFormController({
     errorCards,
     errorCategories,
     handleAmountChange,
+    handlePaymentMethodChange,
     handlePaymentModeChange,
+    handleTransactionTypeChange,
     installmentCount,
     invoiceOptions,
     isEditMode,
@@ -88,6 +90,7 @@ export function TransactionFormController({
     loadingCategories,
     loadingTransaction,
     note,
+    paymentMethod,
     paymentMode,
     purchaseDate,
     selectedCardId,
@@ -104,6 +107,7 @@ export function TransactionFormController({
     setSelectedInvoiceId,
     summaryInstallments,
     transactionError,
+    transactionType,
   } = useTransactionForm({
     initialPaymentMode,
     transactionId,
@@ -158,6 +162,16 @@ export function TransactionFormController({
     setSelectedInvoiceId(value);
   }
 
+  function handlePaymentMethodSelect(value: typeof paymentMethod) {
+    markDirty();
+    handlePaymentMethodChange(value);
+  }
+
+  function handleTransactionTypeSelect(value: typeof transactionType) {
+    markDirty();
+    handleTransactionTypeChange(value);
+  }
+
   function handlePaymentModeSelect(value: typeof paymentMode) {
     markDirty();
     handlePaymentModeChange(value);
@@ -190,10 +204,12 @@ export function TransactionFormController({
           amountValue,
           description,
           note,
+          paymentMethod,
           purchaseDate,
           selectedCardId,
           selectedCategoryId,
           selectedSubcategoryId,
+          transactionType,
         });
       } catch (error) {
         const errorMsg = getApiErrorMessage(error);
@@ -224,12 +240,14 @@ export function TransactionFormController({
         invoiceOptions,
         isEditMode,
         note,
+        paymentMethod,
         purchaseDate,
         selectedCardId,
         selectedCategoryId,
         selectedSubcategoryId,
         selectedInvoiceId,
         summaryInstallments,
+        transactionType,
       });
     } catch (error) {
       const errorMsg = getApiErrorMessage(error);
@@ -297,6 +315,7 @@ export function TransactionFormController({
       loadingCards={loadingCards}
       loadingCategories={loadingCategories}
       note={note}
+      paymentMethod={paymentMethod}
       paymentMode={paymentMode}
       presentation={presentation}
       purchaseDate={purchaseDate}
@@ -306,10 +325,12 @@ export function TransactionFormController({
       selectedInvoiceId={selectedInvoiceId}
       submitError={submitError}
       summaryInstallments={summaryInstallments}
+      transactionType={transactionType}
       onAmountChange={handlePurchaseAmountChange}
       onBack={onCancel}
       onCardChange={handleCardChange}
       onCategoryChange={handleCategoryChange}
+      onPaymentMethodChange={handlePaymentMethodSelect}
       onSubcategoryChange={handleSubcategoryChange}
       onDescriptionChange={handleDescriptionChange}
       onInstallmentCountChange={handleInstallmentCountChange}
@@ -317,6 +338,7 @@ export function TransactionFormController({
       onNoteChange={handleNoteChange}
       onPaymentModeChange={handlePaymentModeSelect}
       onPurchaseDateChange={handlePurchaseDateChange}
+      onTransactionTypeChange={handleTransactionTypeSelect}
       onSubmit={handleSubmit}
     />
   );

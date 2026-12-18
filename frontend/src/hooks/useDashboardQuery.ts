@@ -1,26 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 
 import {
-  getDashboardInvoices,
   getDashboardMonthlyCategoryExpenses,
-  getDashboardRecentTransactions,
+  getDashboardSummary,
 } from '@/services/dashboardService';
 import { queryKeys } from '@/lib/queryKeys';
 
 const dashboardStaleTime = 60 * 1000;
 
-export function useDashboardInvoicesQuery() {
+export function useDashboardSummaryQuery(month?: number, year?: number) {
   return useQuery({
-    queryKey: queryKeys.dashboard.invoices(),
-    queryFn: getDashboardInvoices,
-    staleTime: dashboardStaleTime,
-  });
-}
-
-export function useDashboardRecentTransactionsQuery() {
-  return useQuery({
-    queryKey: queryKeys.dashboard.recentTransactions(),
-    queryFn: getDashboardRecentTransactions,
+    queryKey: queryKeys.dashboard.summary(month, year),
+    queryFn: () => getDashboardSummary(month && year ? { month, year } : undefined),
     staleTime: dashboardStaleTime,
   });
 }

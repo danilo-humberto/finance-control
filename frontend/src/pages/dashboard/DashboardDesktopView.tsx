@@ -53,28 +53,6 @@ function clampPercentage(value: number) {
   return Math.min(Math.max(Math.round(value), 0), maxPercent);
 }
 
-function parseDateLabel(value: string) {
-  const [day, month, year] = value.split('/').map(Number);
-
-  if (!day || !month || !year) {
-    return Number.MAX_SAFE_INTEGER;
-  }
-
-  return new Date(year, month - 1, day).getTime();
-}
-
-function getNextInvoice(invoices: DashboardCurrentInvoice[]) {
-  return [...invoices].sort(
-    (firstInvoice, secondInvoice) =>
-      parseDateLabel(firstInvoice.dueDate) -
-      parseDateLabel(secondInvoice.dueDate),
-  )[0];
-}
-
-function getInvoiceAmount(invoice: DashboardCurrentInvoice) {
-  return invoice.openAmount || invoice.total;
-}
-
 function hexToRgba(color: string | null | undefined, alpha: number) {
   if (!color) {
     return undefined;
@@ -152,6 +130,7 @@ function formatSignedCurrency(
 
 export function DashboardDesktopView({
   currentMonthYear,
+  kpis,
   invoices,
   invoiceError,
   invoicesLoading,
@@ -170,14 +149,22 @@ export function DashboardDesktopView({
 }: DashboardDesktopViewProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const firstName = getFirstName(userName, userEmail);
-  const totalOpen = invoices.reduce(
-    (total, invoice) => total + getInvoiceAmount(invoice),
-    0,
-  );
-  const totalLimit = invoices.reduce((total, invoice) => total + invoice.limit, 0);
+  const totalOpen =
+    kpis?.openInvoicesTotal ??
+    invoices.reduce((total, invoice) => total + invoice.openAmount, 0);
+  const openInvoicesCount = invoices.filter(
+    (invoice) => invoice.openAmount > 0,
+  ).length;
+  const committedLimitTotal =
+    kpis?.committedLimitTotal ??
+    invoices.reduce((total, invoice) => total + invoice.usedLimit, 0);
+  const totalLimit =
+    kpis?.totalCreditLimit ??
+    invoices.reduce((total, invoice) => total + invoice.limit, 0);
   const usedLimitPercentage =
-    totalLimit > 0 ? clampPercentage((totalOpen / totalLimit) * 100) : 0;
-  const nextInvoice = getNextInvoice(invoices);
+    kpis?.committedLimitPercentage ??
+    (totalLimit > 0 ? clampPercentage((committedLimitTotal / totalLimit) * 100) : 0);
+  const nextInvoice = kpis?.nextInvoice ?? null;
   const recentTransactionsTotal = transactions.reduce(
     (total, transaction) => total + Math.abs(transaction.amount),
     0,
@@ -225,9 +212,9 @@ export function DashboardDesktopView({
           title="Total aberto"
           value={formatCurrency(totalOpen)}
           description={
-            invoices.length > 0
-              ? `${invoices.length} fatura${invoices.length === 1 ? '' : 's'} em aberto`
-              : 'Nenhuma fatura aberta'
+            openInvoicesCount > 0
+              ? `${openInvoicesCount} fatura${openInvoicesCount === 1 ? '' : 's'} em aberto`
+              : 'Nenhuma fatura em aberto'
           }
           icon={DollarSign}
           loading={invoicesLoading}
@@ -235,17 +222,17 @@ export function DashboardDesktopView({
         <SummaryCard
           title="Limite utilizado"
           value={`${usedLimitPercentage}%`}
-          description={`${formatCurrency(totalOpen)} de ${formatCurrency(totalLimit)}`}
+          description={`${formatCurrency(committedLimitTotal)} de ${formatCurrency(totalLimit)}`}
           icon={CreditCard}
           loading={invoicesLoading}
         />
         <SummaryCard
           title="Próxima fatura"
-          value={nextInvoice ? formatCurrency(getInvoiceAmount(nextInvoice)) : '--'}
+          value={nextInvoice ? formatCurrency(nextInvoice.openAmount) : '--'}
           description={
             nextInvoice
               ? `${nextInvoice.cardName}, vencimento ${formatDateLabel(nextInvoice.dueDate)}`
-              : 'Sem fatura carregada'
+              : 'Nenhuma fatura em aberto'
           }
           icon={FileText}
           loading={invoicesLoading}
@@ -263,19 +250,13 @@ export function DashboardDesktopView({
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0">
           <MonthlyCategoryExpensesChart
             currentMonthYear={currentMonthYear}
             data={monthlyCategoryExpenses}
             error={monthlyCategoryExpensesError}
             loading={monthlyCategoryExpensesLoading}
             onRetry={onRetryMonthlyCategoryExpenses}
-          />
-          <RecentTransactionsDesktopTable
-            error={transactionsError}
-            loading={transactionsLoading}
-            transactions={transactions}
-            onRetry={onRetryTransactions}
           />
         </div>
         <DashboardInvoicesPanel
@@ -285,6 +266,13 @@ export function DashboardDesktopView({
           onRetry={onRetryInvoices}
         />
       </div>
+
+      <RecentTransactionsDesktopTable
+        error={transactionsError}
+        loading={transactionsLoading}
+        transactions={transactions}
+        onRetry={onRetryTransactions}
+      />
     </div>
   );
 }
@@ -447,7 +435,7 @@ function RecentTransactionsDesktopTable({
                     </td>
                     <td
                       className={cn(
-                        'px-4 py-3 text-right font-semibold',
+                        'whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums',
                         isIncome ? 'text-brand-400' : 'text-red-500',
                       )}
                     >
@@ -576,7 +564,7 @@ type InvoicePanelItemProps = {
 
 function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
-  const amount = getInvoiceAmount(invoice);
+  const isPaid = invoice.status === 'PAID';
   const progress = clampPercentage(invoice.usedPercentage);
   const invoiceUrl = `/invoices?creditCardId=${encodeURIComponent(
     invoice.creditCardId,
@@ -599,8 +587,15 @@ function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
             <h3 className="truncate text-sm font-semibold text-app-text">
               {invoice.cardName}
             </h3>
-            <span className="rounded-full bg-success-surface px-2 py-0.5 text-[0.68rem] font-semibold text-success-text">
-              Aberta
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[0.68rem] font-semibold',
+                isPaid
+                  ? 'bg-success-surface text-success-text'
+                  : 'bg-app-elevated text-app-muted',
+              )}
+            >
+              {isPaid ? 'Paga' : 'Aberta'}
             </span>
           </div>
           <p className="mt-1 text-xs text-app-muted">
@@ -610,8 +605,13 @@ function InvoicePanelItem({ invoice }: InvoicePanelItemProps) {
       </div>
 
       <strong className="mt-4 block text-2xl font-bold leading-none text-app-text">
-        {formatCurrency(amount)}
+        {formatCurrency(invoice.openAmount)}
       </strong>
+      {isPaid && invoice.paidAmount > 0 ? (
+        <p className="mt-1.5 text-xs text-success-text">
+          Fatura paga ({formatCurrency(invoice.paidAmount)})
+        </p>
+      ) : null}
       <div className="mt-4 flex items-center justify-between gap-3 text-xs">
         <span className="font-semibold text-brand-400">
           {progress}% utilizado

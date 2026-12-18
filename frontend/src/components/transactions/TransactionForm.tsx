@@ -16,6 +16,10 @@ import { PurchaseInfoCard } from '@/components/transactions/PurchaseInfoCard';
 import { PurchaseNoteCard } from '@/components/transactions/PurchaseNoteCard';
 import { PurchaseSummaryCard } from '@/components/transactions/PurchaseSummaryCard';
 import { Button } from '@/components/ui/Button';
+import {
+  type PaymentMethod,
+  type TransactionType,
+} from '@/types/transaction';
 
 const noteMaxLength = 200;
 
@@ -37,6 +41,7 @@ type TransactionFormProps = {
   loadingCards: boolean;
   loadingCategories: boolean;
   note: string;
+  paymentMethod: PaymentMethod;
   paymentMode: PaymentMode;
   purchaseDate: string;
   presentation?: TransactionFormPresentation;
@@ -46,10 +51,12 @@ type TransactionFormProps = {
   selectedInvoiceId: string;
   submitError: string | null;
   summaryInstallments: number;
+  transactionType: TransactionType;
   onAmountChange: (value: string) => void;
   onBack: () => void;
   onCardChange: (value: string) => void;
   onCategoryChange: (value: string) => void;
+  onPaymentMethodChange: (value: PaymentMethod) => void;
   onSubcategoryChange?: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onInstallmentCountChange: (value: number) => void;
@@ -57,6 +64,7 @@ type TransactionFormProps = {
   onNoteChange: (value: string) => void;
   onPaymentModeChange: (mode: PaymentMode) => void;
   onPurchaseDateChange: (value: string) => void;
+  onTransactionTypeChange: (value: TransactionType) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
@@ -76,6 +84,7 @@ export function TransactionForm({
   loadingCards,
   loadingCategories,
   note,
+  paymentMethod,
   paymentMode,
   purchaseDate,
   presentation = 'page',
@@ -85,10 +94,12 @@ export function TransactionForm({
   selectedInvoiceId,
   submitError,
   summaryInstallments,
+  transactionType,
   onAmountChange,
   onBack,
   onCardChange,
   onCategoryChange,
+  onPaymentMethodChange,
   onSubcategoryChange,
   onDescriptionChange,
   onInstallmentCountChange,
@@ -96,6 +107,7 @@ export function TransactionForm({
   onNoteChange,
   onPaymentModeChange,
   onPurchaseDateChange,
+  onTransactionTypeChange,
   onSubmit,
 }: TransactionFormProps) {
   const submitButton = (
@@ -137,6 +149,8 @@ export function TransactionForm({
       categories={categoryOptions}
       subcategories={subcategoryOptions}
       invoices={invoiceOptions}
+      paymentMethod={paymentMethod}
+      transactionType={transactionType}
       selectedCardId={selectedCardId}
       selectedCategoryId={selectedCategoryId}
       selectedSubcategoryId={selectedSubcategoryId}
@@ -149,13 +163,16 @@ export function TransactionForm({
       useDesktopControls={presentation === 'dialog'}
       onCardChange={onCardChange}
       onCategoryChange={onCategoryChange}
+      onPaymentMethodChange={onPaymentMethodChange}
       onSubcategoryChange={onSubcategoryChange}
       onInvoiceChange={onInvoiceChange}
+      onTransactionTypeChange={onTransactionTypeChange}
     />
   );
 
-  const paymentMethod = (
+  const paymentMethodCard = (
     <PaymentMethodCard
+      allowInstallments={paymentMethod === 'CREDIT_CARD'}
       paymentMode={paymentMode}
       installmentCount={installmentCount}
       onPaymentModeChange={onPaymentModeChange}
@@ -198,7 +215,7 @@ export function TransactionForm({
               {purchaseDetails}
             </div>
             <div className="space-y-5">
-              {paymentMethod}
+              {paymentMethodCard}
               {purchaseNote}
               {purchaseSummary}
             </div>
@@ -253,7 +270,7 @@ export function TransactionForm({
 
           {purchaseInfo}
           {purchaseDetails}
-          {paymentMethod}
+          {paymentMethodCard}
           {purchaseNote}
           {purchaseSummary}
 

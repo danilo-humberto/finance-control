@@ -66,6 +66,8 @@ export type TransactionFilters = {
   creditCardId?: string;
   paymentMethod?: PaymentMethod;
   transactionType?: TransactionType;
+  search?: string;
+  includeFuture?: boolean;
   startDate?: string;
   endDate?: string;
   page?: number;
@@ -79,9 +81,16 @@ export type TransactionsPaginationMeta = {
   totalPages: number;
 };
 
+export type TransactionsSummaryResponse = {
+  income: number;
+  expense: number;
+  balance: number;
+};
+
 export type PaginatedTransactionsResponse = {
   items: Transaction[];
   meta: TransactionsPaginationMeta;
+  summary?: TransactionsSummaryResponse;
 };
 
 export type UpdateTransactionPayload = Partial<CreateTransactionPayload>;

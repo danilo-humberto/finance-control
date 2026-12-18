@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import {
   ArrowDown,
   ArrowUp,
+  CalendarClock,
   CreditCard,
   LayoutGrid,
   Search,
@@ -11,7 +12,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-export type TransactionFilter = 'all' | 'income' | 'expense' | 'card' | 'pix';
+export type TransactionFilter =
+  | 'all'
+  | 'income'
+  | 'expense'
+  | 'card'
+  | 'pix'
+  | 'future';
 
 type TransactionsFiltersProps = {
   searchTerm: string;
@@ -33,6 +40,7 @@ const filterOptions: FilterOption[] = [
   { value: 'expense', label: 'Saídas', icon: ArrowDown },
   { value: 'card', label: 'Cartão', icon: CreditCard },
   { value: 'pix', label: 'PIX', icon: Wallet },
+  { value: 'future', label: 'Futuros', icon: CalendarClock },
 ];
 
 export function TransactionsFilters({

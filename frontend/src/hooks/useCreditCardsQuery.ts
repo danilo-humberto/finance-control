@@ -6,20 +6,19 @@ import {
   getCreditCards,
   updateCreditCard,
 } from '@/services/creditCardsService';
-import { getInvoice } from '@/services/invoicesService';
 import {
   type CreateCreditCardPayload,
   type CreditCard,
   type UpdateCreditCardPayload,
 } from '@/types/credit-card';
 import { queryKeys } from '@/lib/queryKeys';
-import { getCurrentInvoiceMonthYear } from '@/utils/invoiceCycle';
 
 const creditCardsStaleTime = 5 * 60 * 1000;
 
 export type CreditCardWithUsage = CreditCard & {
   currentInvoiceTotal: number;
   usedLimit: number;
+  availableLimit: number;
 };
 
 export function useCreditCardsQuery() {
@@ -85,8 +84,16 @@ export function useUpdateCreditCardMutation() {
             card.id === updatedCard.id
               ? {
                   ...updatedCard,
-                  currentInvoiceTotal: card.currentInvoiceTotal,
-                  usedLimit: card.usedLimit,
+                  currentInvoiceTotal:
+                    updatedCard.usedLimit ?? card.currentInvoiceTotal,
+                  usedLimit: updatedCard.usedLimit ?? card.usedLimit,
+                  availableLimit:
+                    updatedCard.availableLimit ??
+                    Math.max(
+                      0,
+                      updatedCard.limitAmount -
+                        (updatedCard.usedLimit ?? card.usedLimit),
+                    ),
                 }
               : card,
           ),
@@ -127,43 +134,31 @@ export function useDeleteCreditCardMutation() {
 async function getCreditCardsWithUsage(): Promise<CreditCardWithUsage[]> {
   const creditCards = await getCreditCards();
 
-  return Promise.all(creditCards.map((card) => withCurrentUsage(card)));
+  return creditCards.map((card) => mapCardWithUsage(card));
 }
 
-async function getCreditCardUsage(card: CreditCard) {
-  const { month, year } = getCurrentInvoiceMonthYear(
-    card.closingDay,
-    card.dueDay,
-  );
-  const invoice = await getInvoice({
-    month,
-    year,
-    creditCardId: card.id,
-  });
-  const currentInvoiceTotal =
-    invoice.total || invoice.items.reduce((sum, item) => sum + item.amount, 0);
-
-  return {
-    currentInvoiceTotal,
-    usedLimit: currentInvoiceTotal,
-  };
-}
-
-async function withCurrentUsage(card: CreditCard): Promise<CreditCardWithUsage> {
-  const usage = await getCreditCardUsage(card);
+function mapCardWithUsage(card: CreditCard): CreditCardWithUsage {
+  const usedLimit = Number(card.usedLimit) || 0;
+  const limitAmount = Number(card.limitAmount) || 0;
+  const availableLimit =
+    card.availableLimit !== undefined
+      ? Number(card.availableLimit)
+      : Math.max(0, limitAmount - usedLimit);
 
   return {
     ...card,
-    ...usage,
+    currentInvoiceTotal: usedLimit,
+    usedLimit,
+    availableLimit,
   };
 }
 
 function withEmptyUsage(card: CreditCard): CreditCardWithUsage {
-  return {
+  return mapCardWithUsage({
     ...card,
-    currentInvoiceTotal: 0,
-    usedLimit: 0,
-  };
+    usedLimit: card.usedLimit ?? 0,
+    availableLimit: card.availableLimit ?? card.limitAmount,
+  });
 }
 
 export type CreditCardMutationPayload = CreateCreditCardPayload;

@@ -3,6 +3,8 @@ export type CreditCard = {
   name: string;
   lastFourDigits?: string | null;
   limitAmount: number;
+  usedLimit?: number;
+  availableLimit?: number;
   closingDay: number;
   dueDay: number;
   color?: string;

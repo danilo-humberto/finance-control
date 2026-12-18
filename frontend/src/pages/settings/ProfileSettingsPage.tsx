@@ -1,32 +1,24 @@
-import { AuthField } from '@/components/auth/AuthField';
 import { AuthMessage } from '@/components/auth/AuthMessage';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
 import { UserAvatar } from '@/components/user/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
 import { getFirebaseErrorMessage } from '@/utils/firebaseErrors';
 import {
   ArrowLeft,
-  BadgeCheck,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
-  Mail,
   Save,
   ShieldCheck,
   User,
-  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 const desktopMediaQuery = '(min-width: 1024px)';
-
-type ProfileInfoRowProps = {
-  label: string;
-  value: string;
-  icon: LucideIcon;
-  tone?: 'default' | 'success';
-};
 
 type FeedbackMessage = {
   tone: 'error' | 'success' | 'info';
@@ -61,29 +53,55 @@ function getProviderLabel(providerId?: string) {
   return providerId || 'Firebase Auth';
 }
 
-function ProfileInfoRow({
+function ProfilePasswordField({
   label,
+  placeholder,
   value,
-  icon: Icon,
-  tone = 'default',
-}: ProfileInfoRowProps) {
-  const valueClass = tone === 'success' ? 'text-brand-400' : 'text-app-muted';
+  onChange,
+  leftIcon,
+  autoComplete,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  leftIcon: ReactNode;
+  autoComplete: string;
+}) {
+  const inputId = useId();
+  const [visible, setVisible] = useState(false);
 
   return (
-    <div className="flex items-center gap-2.5 border-b border-app-border/80 px-2.5 py-3 last:border-b-0">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-icon text-brand-400">
-        <Icon aria-hidden="true" className="h-4 w-4" />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-[0.68rem] font-medium leading-4 text-app-muted">
-          {label}
-        </p>
-        <p
-          className={`mt-0.5 truncate text-[0.84rem] font-semibold leading-5 ${valueClass}`}
+    <div className="space-y-1.5">
+      <Label
+        htmlFor={inputId}
+        className="block text-[0.76rem] font-medium text-app-text"
+      >
+        {label}
+      </Label>
+      <div className="relative">
+        <Input
+          id={inputId}
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          leftIcon={leftIcon}
+          autoComplete={autoComplete}
+          className="pr-10"
+        />
+        <button
+          type="button"
+          aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'}
+          onClick={() => setVisible((current) => !current)}
+          className="absolute right-2 top-0 flex h-11 items-center rounded-lg px-2 text-app-muted transition-colors hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
-          {value}
-        </p>
+          {visible ? (
+            <EyeOff aria-hidden="true" className="h-4 w-4" />
+          ) : (
+            <Eye aria-hidden="true" className="h-4 w-4" />
+          )}
+        </button>
       </div>
     </div>
   );
@@ -250,28 +268,6 @@ export function ProfileSettingsContent({
     </section>
   );
 
-  const accountData = (
-    <section className="space-y-2" aria-labelledby="profile-data-title">
-      <h2
-        id="profile-data-title"
-        className="text-[0.94rem] font-semibold leading-tight text-app-muted"
-      >
-        Dados da conta
-      </h2>
-
-      <div className="overflow-hidden rounded-2xl border border-app-border bg-app-surface/75 shadow-lg shadow-black/15">
-        <ProfileInfoRow label="Nome" value={userName} icon={User} />
-        <ProfileInfoRow label="E-mail" value={userEmail} icon={Mail} />
-        <ProfileInfoRow
-          label="Método de login"
-          value={providerLabel}
-          icon={BadgeCheck}
-          tone="success"
-        />
-      </div>
-    </section>
-  );
-
   const editProfile = (
     <section className="space-y-2" aria-labelledby="profile-edit-title">
       <h2
@@ -326,30 +322,30 @@ export function ProfileSettingsContent({
           className="space-y-3 rounded-2xl border border-app-border bg-app-surface/75 p-3 shadow-lg shadow-black/15"
           onSubmit={handlePasswordSubmit}
         >
-          <AuthField
+          <ProfilePasswordField
             label="Senha atual"
+            placeholder="Digite sua senha atual"
             value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
+            onChange={setCurrentPassword}
             leftIcon={<Lock aria-hidden="true" className="h-4 w-4" />}
-            showPasswordToggle
             autoComplete="current-password"
           />
 
-          <AuthField
+          <ProfilePasswordField
             label="Nova senha"
+            placeholder="Mínimo de 6 caracteres"
             value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
+            onChange={setNewPassword}
             leftIcon={<KeyRound aria-hidden="true" className="h-4 w-4" />}
-            showPasswordToggle
             autoComplete="new-password"
           />
 
-          <AuthField
+          <ProfilePasswordField
             label="Confirmar nova senha"
+            placeholder="Repita a nova senha"
             value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
+            onChange={setConfirmPassword}
             leftIcon={<KeyRound aria-hidden="true" className="h-4 w-4" />}
-            showPasswordToggle
             autoComplete="new-password"
           />
 
@@ -393,10 +389,7 @@ export function ProfileSettingsContent({
   if (presentation === 'dialog') {
     return (
       <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <ProfileColumn>
-          {profileSummary}
-          {accountData}
-        </ProfileColumn>
+        <ProfileColumn>{profileSummary}</ProfileColumn>
         <ProfileColumn>
           {editProfile}
           {passwordSettings}
@@ -408,7 +401,6 @@ export function ProfileSettingsContent({
   return (
     <div className="space-y-4">
       {profileSummary}
-      {accountData}
       {editProfile}
       {passwordSettings}
     </div>

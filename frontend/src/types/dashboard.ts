@@ -14,9 +14,43 @@ export type DashboardCurrentInvoice = {
   dueDate: string;
   closingDate: string;
   limit: number;
+  usedLimit: number;
+  availableLimit: number;
   usedPercentage: number;
   month: number;
   year: number;
+};
+
+export type DashboardNextInvoice = {
+  creditCardId: string;
+  cardName: string;
+  cardColor: string;
+  openAmount: number;
+  dueDate: string;
+  month: number;
+  year: number;
+};
+
+export type DashboardKpis = {
+  openInvoicesTotal: number;
+  committedLimitTotal: number;
+  totalCreditLimit: number;
+  committedLimitPercentage: number;
+  monthlyExpenses: number;
+  previousMonthExpenses: number;
+  monthlyExpensesChangePercent: number | null;
+  monthlyIncome: number;
+  monthlyBalance: number;
+  nextInvoice: DashboardNextInvoice | null;
+};
+
+export type DashboardSummary = {
+  month: number;
+  year: number;
+  kpis: DashboardKpis;
+  currentInvoices: DashboardCurrentInvoice[];
+  expensesByCategory: DashboardMonthlyCategoryExpenses;
+  recentTransactions: DashboardRecentTransaction[];
 };
 
 export type DashboardRecentTransaction = {

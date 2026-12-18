@@ -192,7 +192,7 @@ function toCategoryListItemData(category: Category): CategoryListItemData & { so
     icon: category.icon || defaultCategoryIcon,
     color: category.color || defaultCategoryColor,
     parentId: category.parentId,
-    transactionsCount: 0,
+    transactionsCount: category.transactionsCount ?? 0,
     source: category,
   };
 }

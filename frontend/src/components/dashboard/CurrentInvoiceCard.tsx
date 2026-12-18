@@ -64,8 +64,13 @@ export function CurrentInvoiceCard({ invoice }: CurrentInvoiceCardProps) {
       </p>
 
       <strong className="mt-2.5 block text-[1.72rem] font-bold leading-tight tracking-normal text-app-text">
-        {formatCurrency(invoice.total)}
+        {formatCurrency(invoice.openAmount)}
       </strong>
+      {invoice.status === 'PAID' && invoice.paidAmount > 0 ? (
+        <p className="mt-1 text-xs text-success-text">
+          Fatura paga ({formatCurrency(invoice.paidAmount)})
+        </p>
+      ) : null}
 
       <div className="mt-3 flex items-center justify-between gap-3 text-[0.68rem]">
         <span className="font-medium text-brand-400">{progress}% utilizado</span>

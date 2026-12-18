@@ -93,6 +93,9 @@ type InvoicesDesktopViewProps = {
   isPayDisabled?: boolean;
   isPaying?: boolean;
   onPayInvoice?: () => void;
+  canReopenInvoice?: boolean;
+  isReopening?: boolean;
+  onReopenInvoice?: () => void;
 };
 
 type DesktopFilterConfig = {
@@ -136,6 +139,9 @@ export function InvoicesDesktopView({
   isPayDisabled = false,
   isPaying = false,
   onPayInvoice,
+  canReopenInvoice = false,
+  isReopening = false,
+  onReopenInvoice,
 }: InvoicesDesktopViewProps) {
   const filters: DesktopFilterConfig[] = [
     {
@@ -183,6 +189,19 @@ export function InvoicesDesktopView({
         </div>
 
         <div className="flex items-center gap-3">
+          {canReopenInvoice && onReopenInvoice ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isReopening}
+              loading={isReopening}
+              onClick={onReopenInvoice}
+              leftIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />}
+              className="h-11 shrink-0 rounded-xl px-4"
+            >
+              Reabrir fatura
+            </Button>
+          ) : null}
           {onPayInvoice ? (
             <Button
               type="button"
@@ -349,10 +368,10 @@ function DesktopFilterCombobox({ config }: { config: DesktopFilterConfig }) {
 function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const hasLimit = invoice.limit > 0;
-  const availableAmount = invoice.limit - invoice.total;
-  const exceeded = hasLimit && availableAmount < 0;
+  const availableAmount = invoice.availableLimit;
+  const exceeded = hasLimit && invoice.usedLimit > invoice.limit;
   const visualUsedAmount = hasLimit
-    ? Math.min(Math.max(invoice.total, 0), invoice.limit)
+    ? Math.min(Math.max(invoice.usedLimit, 0), invoice.limit)
     : 0;
   const remainingAmount = hasLimit
     ? Math.max(invoice.limit - visualUsedAmount, 0)

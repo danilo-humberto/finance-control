@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
@@ -31,6 +31,7 @@ import {
   type Transaction,
 } from '@/types/transaction';
 import {
+  CalendarClock,
   CreditCard,
   Edit3,
   LayoutGrid,
@@ -49,12 +50,13 @@ type FeedbackMessage = {
 } | null;
 
 type TransactionGroupData = {
-  key: 'today' | 'yesterday' | 'week' | 'older';
+  key: 'future' | 'today' | 'yesterday' | 'week' | 'older';
   label: string;
   transactions: TransactionListItemData[];
 };
 
 const groupOrder: TransactionGroupData['key'][] = [
+  'future',
   'today',
   'yesterday',
   'week',
@@ -68,14 +70,6 @@ const paymentMethodLabel: Record<PaymentMethod, string> = {
   PIX: 'Pix',
   OTHER: 'Outro',
 };
-
-function normalizeText(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
 
 function getApiErrorMessage(error: unknown) {
   if (isAxiosError(error)) {
@@ -101,41 +95,49 @@ function getApiErrorMessage(error: unknown) {
   return 'Não foi possível concluir a ação. Tente novamente em instantes.';
 }
 
-function getTransactionsSummary(
-  transactions: Transaction[],
-): TransactionsSummaryData {
-  const income = transactions
-    .filter((transaction) => transaction.transactionType === 'INCOME')
-    .reduce((total, transaction) => total + transaction.amount, 0);
-  const expense = transactions
-    .filter((transaction) => transaction.transactionType === 'EXPENSE')
-    .reduce((total, transaction) => total + transaction.amount, 0);
-
-  return {
-    income,
-    expense,
-    balance: income - expense,
-  };
+function getTomorrowIsoDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-function getFilterParams(activeFilter: TransactionFilter): ApiTransactionFilters {
+function getFilterParams(
+  activeFilter: TransactionFilter,
+  debouncedSearch: string,
+): ApiTransactionFilters {
+  const baseParams: ApiTransactionFilters = {
+    includeFuture: activeFilter === 'future',
+  };
+
+  if (debouncedSearch) {
+    baseParams.search = debouncedSearch;
+  }
+
+  if (activeFilter === 'future') {
+    baseParams.startDate = getTomorrowIsoDate();
+    return baseParams;
+  }
+
   if (activeFilter === 'income') {
-    return { transactionType: 'INCOME' };
+    return { ...baseParams, transactionType: 'INCOME' };
   }
 
   if (activeFilter === 'expense') {
-    return { transactionType: 'EXPENSE' };
+    return { ...baseParams, transactionType: 'EXPENSE' };
   }
 
   if (activeFilter === 'card') {
-    return { paymentMethod: 'CREDIT_CARD' };
+    return { ...baseParams, paymentMethod: 'CREDIT_CARD' };
   }
 
   if (activeFilter === 'pix') {
-    return { paymentMethod: 'PIX' };
+    return { ...baseParams, paymentMethod: 'PIX' };
   }
 
-  return {};
+  return baseParams;
 }
 
 function parseDate(value: string) {
@@ -160,6 +162,10 @@ function getGroupKey(date: Date): TransactionGroupData['key'] {
     (today.getTime() - targetDate.getTime()) / 86_400_000,
   );
 
+  if (dayDiff < 0) {
+    return 'future';
+  }
+
   if (dayDiff === 0) {
     return 'today';
   }
@@ -179,6 +185,10 @@ function getGroupLabel(key: TransactionGroupData['key']) {
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
+
+  if (key === 'future') {
+    return 'Futuros / Agendados';
+  }
 
   if (key === 'today') {
     return `Hoje, ${formatLongDate(today)}`;
@@ -251,21 +261,6 @@ function toListItem(transaction: Transaction): TransactionListItemData {
   };
 }
 
-function transactionMatchesSearch(transaction: Transaction, searchTerm: string) {
-  const normalizedSearch = normalizeText(searchTerm);
-
-  if (!normalizedSearch) {
-    return true;
-  }
-
-  return (
-    normalizeText(transaction.description).includes(normalizedSearch) ||
-    normalizeText(transaction.category?.name ?? '').includes(normalizedSearch) ||
-    normalizeText(transaction.subcategory?.name ?? '').includes(normalizedSearch) ||
-    normalizeText(getPaymentLabel(transaction)).includes(normalizedSearch)
-  );
-}
-
 function groupTransactions(transactions: Transaction[]) {
   const groupedTransactions = new Map<
     TransactionGroupData['key'],
@@ -321,6 +316,7 @@ export function TransactionsPage() {
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<TransactionFilter>('all');
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
@@ -330,9 +326,19 @@ export function TransactionsPage() {
   const [feedbackMessage, setFeedbackMessage] =
     useState<FeedbackMessage>(null);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchTerm]);
+
   const activeFilterParams = useMemo(
-    () => getFilterParams(activeFilter),
-    [activeFilter],
+    () => getFilterParams(activeFilter, debouncedSearch),
+    [activeFilter, debouncedSearch],
   );
   const transactionsQuery = useTransactionsInfiniteQuery(activeFilterParams);
   const deleteTransactionMutation = useDeleteTransactionMutation();
@@ -358,22 +364,16 @@ export function TransactionsPage() {
       ? getApiErrorMessage(transactionsQuery.error)
       : null;
 
-  const filteredTransactions = useMemo(
-    () =>
-      transactions.filter((transaction) =>
-        transactionMatchesSearch(transaction, searchTerm),
-      ),
-    [searchTerm, transactions],
-  );
-
-  const summary = useMemo(
-    () => getTransactionsSummary(filteredTransactions),
-    [filteredTransactions],
-  );
+  const summary: TransactionsSummaryData = transactionsQuery.data?.pages[0]
+    ?.summary ?? {
+    income: 0,
+    expense: 0,
+    balance: 0,
+  };
 
   const transactionGroups = useMemo(
-    () => groupTransactions(filteredTransactions),
-    [filteredTransactions],
+    () => groupTransactions(transactions),
+    [transactions],
   );
   const hasMoreTransactions = paginationMeta.page < paginationMeta.totalPages;
 
@@ -676,6 +676,12 @@ export function TransactionsPage() {
             description: 'Ver pagamentos por PIX',
             icon: Wallet,
             onClick: () => setActiveFilter('pix'),
+          },
+          {
+            label: 'Futuros / Agendados',
+            description: 'Ver recorrências e lançamentos futuros',
+            icon: CalendarClock,
+            onClick: () => setActiveFilter('future'),
           },
         ]}
       />

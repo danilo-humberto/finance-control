@@ -10,6 +10,10 @@ import { useCreditCardsQuery } from '@/hooks/useCreditCardsQuery';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useTransactionQuery } from '@/hooks/useTransactionsQuery';
 import {
+  type PaymentMethod,
+  type TransactionType,
+} from '@/types/transaction';
+import {
   formatCurrencyInput,
   getCardLogo,
   getInvoiceOptions,
@@ -36,9 +40,14 @@ export function useTransactionForm({
   const categoriesQuery = useCategoriesQuery();
   const creditCardsQuery = useCreditCardsQuery();
   const transactionQuery = useTransactionQuery(transactionId);
-  const cards = creditCardsQuery.data ?? [];
+  const allCards = creditCardsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
   const transactionToEdit = transactionQuery.data ?? null;
+
+  const [transactionType, setTransactionType] =
+    useState<TransactionType>('EXPENSE');
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>('CREDIT_CARD');
   const [selectedCardId, setSelectedCardId] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedSubcategoryId, setSelectedSubcategoryId] = useState('');
@@ -55,6 +64,7 @@ export function useTransactionForm({
   >(null);
   const [hydratedInvoiceTransactionId, setHydratedInvoiceTransactionId] =
     useState<string | null>(null);
+
   const loadingCards = creditCardsQuery.isPending;
   const loadingCategories = categoriesQuery.isPending;
   const loadingTransaction = isEditMode && transactionQuery.isPending;
@@ -69,43 +79,51 @@ export function useTransactionForm({
       ? getErrorMessage(transactionQuery.error)
       : null;
 
+  const activeCards = useMemo(
+    () => allCards.filter((card) => card.isActive !== false),
+    [allCards],
+  );
+
   const amountValue = useMemo(() => parseCurrencyInput(amount), [amount]);
   const summaryInstallments =
-    paymentMode === 'installments' ? installmentCount : 1;
+    paymentMethod === 'CREDIT_CARD' && paymentMode === 'installments'
+      ? installmentCount
+      : 1;
 
   const selectedCard = useMemo(
-    () => cards.find((card) => card.id === selectedCardId),
-    [cards, selectedCardId],
+    () => activeCards.find((card) => card.id === selectedCardId),
+    [activeCards, selectedCardId],
   );
 
   const cardOptions = useMemo<PurchaseCardOption[]>(
     () =>
-      cards.map((card) => ({
+      activeCards.map((card) => ({
         id: card.id,
         name: card.name,
         logo: getCardLogo(card.name) || 'CC',
         color: card.color || defaultColor,
       })),
-    [cards],
+    [activeCards],
   );
 
-  const expenseCategories = useMemo(
+  const rootCategories = useMemo(
     () =>
       categories.filter(
-        (category) => category.type === 'EXPENSE' && !category.parentId,
+        (category) =>
+          category.type === transactionType && !category.parentId,
       ),
-    [categories],
+    [categories, transactionType],
   );
 
   const categoryOptions = useMemo<PurchaseCategoryOption[]>(
     () =>
-      expenseCategories.map((category) => ({
+      rootCategories.map((category) => ({
         id: category.id,
         name: category.name,
         icon: category.icon,
         color: category.color || defaultColor,
       })),
-    [expenseCategories],
+    [rootCategories],
   );
 
   const availableSubcategories = useMemo(
@@ -113,11 +131,11 @@ export function useTransactionForm({
       selectedCategoryId
         ? categories.filter(
             (category) =>
-              category.type === 'EXPENSE' &&
+              category.type === transactionType &&
               category.parentId === selectedCategoryId,
           )
         : [],
-    [categories, selectedCategoryId],
+    [categories, selectedCategoryId, transactionType],
   );
 
   const subcategoryOptions = useMemo<PurchaseCategoryOption[]>(
@@ -170,13 +188,16 @@ export function useTransactionForm({
       return;
     }
 
+    setTransactionType(transactionToEdit.transactionType);
+    setPaymentMethod(transactionToEdit.paymentMethod);
     setDescription(transactionToEdit.description);
     setAmount(formatCurrency(Math.abs(transactionToEdit.amount)));
     setPurchaseDate(toIsoDate(transactionToEdit.purchaseDate));
     setPaymentMode(
       transactionToEdit.recurringTransactionId
         ? 'recurring'
-        : transactionToEdit.installmentsCount > 1
+        : transactionToEdit.paymentMethod === 'CREDIT_CARD' &&
+            transactionToEdit.installmentsCount > 1
           ? 'installments'
           : 'cash',
     );
@@ -224,38 +245,44 @@ export function useTransactionForm({
   ]);
 
   useEffect(() => {
+    if (paymentMethod !== 'CREDIT_CARD') {
+      return;
+    }
+
     setSelectedCardId((currentCardId) => {
-      if (isEditMode && cards.length === 0) {
+      if (loadingCards || (isEditMode && activeCards.length === 0)) {
         return currentCardId;
       }
 
-      if (cards.some((card) => card.id === currentCardId)) {
+      if (activeCards.some((card) => card.id === currentCardId)) {
         return currentCardId;
       }
 
-      return cards[0]?.id ?? '';
+      return activeCards[0]?.id ?? '';
     });
-  }, [cards, isEditMode]);
+  }, [activeCards, isEditMode, loadingCards, paymentMethod]);
 
   useEffect(() => {
-    setSelectedCategoryId((currentCategoryId) => {
-      if (isEditMode && expenseCategories.length === 0) {
-        return currentCategoryId;
-      }
+    if (loadingCategories || (isEditMode && categories.length === 0)) {
+      return;
+    }
 
+    setSelectedCategoryId((currentCategoryId) => {
       if (
-        expenseCategories.some(
-          (category) => category.id === currentCategoryId,
-        )
+        rootCategories.some((category) => category.id === currentCategoryId)
       ) {
         return currentCategoryId;
       }
 
-      return expenseCategories[0]?.id ?? '';
+      return rootCategories[0]?.id ?? '';
     });
-  }, [expenseCategories, isEditMode]);
+  }, [categories.length, isEditMode, loadingCategories, rootCategories]);
 
   useEffect(() => {
+    if (loadingCategories || (isEditMode && categories.length === 0)) {
+      return;
+    }
+
     setSelectedSubcategoryId((currentSubcategoryId) => {
       if (!currentSubcategoryId) {
         return '';
@@ -267,7 +294,7 @@ export function useTransactionForm({
 
       return exists ? currentSubcategoryId : '';
     });
-  }, [availableSubcategories]);
+  }, [availableSubcategories, categories.length, isEditMode, loadingCategories]);
 
   const handleAmountChange = useCallback(
     (value: string) => {
@@ -275,6 +302,31 @@ export function useTransactionForm({
     },
     [formatCurrency],
   );
+
+  const handleTransactionTypeChange = useCallback((nextType: TransactionType) => {
+    setTransactionType(nextType);
+
+    if (nextType === 'INCOME') {
+      setPaymentMethod((currentMethod) =>
+        currentMethod === 'CREDIT_CARD' ? 'PIX' : currentMethod,
+      );
+      setPaymentMode((currentMode) =>
+        currentMode === 'installments' ? 'cash' : currentMode,
+      );
+      setInstallmentCount(1);
+    }
+  }, []);
+
+  const handlePaymentMethodChange = useCallback((nextMethod: PaymentMethod) => {
+    setPaymentMethod(nextMethod);
+
+    if (nextMethod !== 'CREDIT_CARD') {
+      setPaymentMode((currentMode) =>
+        currentMode === 'installments' ? 'cash' : currentMode,
+      );
+      setInstallmentCount(1);
+    }
+  }, []);
 
   const handlePaymentModeChange = useCallback((mode: PaymentMode) => {
     setPaymentMode(mode);
@@ -294,7 +346,9 @@ export function useTransactionForm({
     errorCards,
     errorCategories,
     handleAmountChange,
+    handlePaymentMethodChange,
     handlePaymentModeChange,
+    handleTransactionTypeChange,
     installmentCount,
     invoiceOptions,
     isEditMode,
@@ -302,6 +356,7 @@ export function useTransactionForm({
     loadingCategories,
     loadingTransaction,
     note,
+    paymentMethod,
     paymentMode,
     purchaseDate,
     selectedCardId,
@@ -318,5 +373,6 @@ export function useTransactionForm({
     setSelectedInvoiceId,
     summaryInstallments,
     transactionError,
+    transactionType,
   };
 }

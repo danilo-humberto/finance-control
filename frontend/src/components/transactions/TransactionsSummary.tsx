@@ -74,6 +74,7 @@ export function TransactionsSummary({ summary }: TransactionsSummaryProps) {
             <p
               className={`mt-1 break-words text-[0.78rem] font-semibold leading-4 ${valueColor}`}
             >
+              {isNegativeBalance ? '-' : ''}
               {formatCurrency(Math.abs(item.value))}
             </p>
           </div>

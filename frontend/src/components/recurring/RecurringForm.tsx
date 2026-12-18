@@ -49,6 +49,12 @@ export function RecurringForm({
   const [amountInput, setAmountInput] = useState(() =>
     recurringTransaction ? formatCurrency(recurringTransaction.amount) : '',
   );
+  const [billingDayInput, setBillingDayInput] = useState(() =>
+    recurringTransaction ? String(recurringTransaction.billingDay) : '1',
+  );
+  const [isActive, setIsActive] = useState(
+    () => recurringTransaction?.isActive ?? true,
+  );
   const [categoryId, setCategoryId] = useState(() => initialCatId);
   const [subcategoryId, setSubcategoryId] = useState(() => initialSubcatId);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -57,6 +63,8 @@ export function RecurringForm({
     if (recurringTransaction) {
       setDescription(recurringTransaction.description);
       setAmountInput(formatCurrency(recurringTransaction.amount));
+      setBillingDayInput(String(recurringTransaction.billingDay));
+      setIsActive(recurringTransaction.isActive);
       const targetCatId =
         recurringTransaction.categoryId ||
         recurringTransaction.category?.id ||
@@ -67,8 +75,11 @@ export function RecurringForm({
     }
   }, [formatCurrency, recurringTransaction]);
 
+  const targetType = recurringTransaction?.transactionType ?? 'EXPENSE';
   const categories = categoriesQuery.data ?? [];
-  const rootCategories = categories.filter((cat) => !cat.parentId);
+  const rootCategories = categories.filter(
+    (cat) => !cat.parentId && cat.type === targetType,
+  );
   const selectedCategory =
     rootCategories.find((cat) => cat.id === categoryId) ||
     (recurringTransaction &&
@@ -78,7 +89,7 @@ export function RecurringForm({
       : undefined);
 
   const availableSubcategories = categories.filter(
-    (cat) => cat.parentId === categoryId,
+    (cat) => cat.parentId === categoryId && cat.type === targetType,
   );
   const selectedSubcategory =
     availableSubcategories.find((cat) => cat.id === subcategoryId) ||
@@ -111,6 +122,16 @@ export function RecurringForm({
       return;
     }
 
+    const parsedBillingDay = Number(billingDayInput);
+    if (
+      !Number.isInteger(parsedBillingDay) ||
+      parsedBillingDay < 1 ||
+      parsedBillingDay > 31
+    ) {
+      setValidationError('Informe um dia de cobrança entre 1 e 31.');
+      return;
+    }
+
     if (!categoryId) {
       setValidationError('Selecione uma categoria.');
       return;
@@ -119,6 +140,8 @@ export function RecurringForm({
     const payload: UpdateRecurringTransactionPayload = {
       description: trimmedDescription,
       amount: numericAmount,
+      billingDay: parsedBillingDay,
+      isActive,
       categoryId,
       subcategoryId: subcategoryId || null,
     };
@@ -142,13 +165,26 @@ export function RecurringForm({
         required
       />
 
-      <Input
-        label="Valor mensal"
-        placeholder={formatCurrency(0)}
-        value={amountInput}
-        onChange={(e) => handleAmountChange(e.target.value)}
-        required
-      />
+      <div className="grid grid-cols-2 gap-3">
+        <Input
+          label="Valor mensal"
+          placeholder={formatCurrency(0)}
+          value={amountInput}
+          onChange={(e) => handleAmountChange(e.target.value)}
+          required
+        />
+
+        <Input
+          label="Dia da cobrança"
+          type="number"
+          min={1}
+          max={31}
+          placeholder="1 a 31"
+          value={billingDayInput}
+          onChange={(e) => setBillingDayInput(e.target.value)}
+          required
+        />
+      </div>
 
       <div className="space-y-2">
         <Label>Categoria</Label>
@@ -203,6 +239,37 @@ export function RecurringForm({
           </Select>
         </div>
       ) : null}
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-app-border bg-app-bg/35 px-3 py-2.5">
+        <div className="min-w-0">
+          <Label className="block text-sm font-medium text-app-text">
+            Recorrência ativa
+          </Label>
+          <p className="text-xs text-app-muted">
+            {isActive
+              ? 'Cobranças futuras continuam sendo geradas normalmente.'
+              : 'Pausada: cobranças futuras em aberto serão suspensas.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isActive}
+          aria-label="Alternar status ativo da recorrência"
+          onClick={() => setIsActive((current) => !current)}
+          className={cn(
+            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+            isActive ? 'bg-brand-500' : 'bg-app-elevated',
+          )}
+        >
+          <span
+            className={cn(
+              'inline-block h-4 w-4 transform rounded-full bg-white transition-transform',
+              isActive ? 'translate-x-6' : 'translate-x-1',
+            )}
+          />
+        </button>
+      </div>
 
       <div className="flex items-center justify-end gap-3 pt-3">
         <Button

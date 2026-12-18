@@ -24,6 +24,7 @@ import {
   ActionSheet,
   type ActionSheetAction,
 } from '@/components/modals/ActionSheet';
+import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { RecurringDeleteDialog } from '@/components/transactions/RecurringDeleteDialog';
 import { Button } from '@/components/ui/Button';
 import { useCategoriesQuery } from '@/hooks/useCategoriesQuery';
@@ -33,6 +34,7 @@ import {
   useInstallmentActionMutation,
   useInvoiceQuery,
   usePayInvoiceMutation,
+  useReopenInvoiceMutation,
 } from '@/hooks/useInvoicesQuery';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 import { useDeleteRecurringTransactionMutation } from '@/hooks/useRecurringTransactionsQuery';
@@ -174,7 +176,13 @@ function buildInvoiceSummary(
     .reduce((sum, item) => sum + item.amount, 0);
   const total = invoice?.total ?? openAmount + paidAmount;
   const limit = Number(selectedCard?.limitAmount) || 0;
-  const usedPercentage = limit > 0 ? Math.round((total / limit) * 100) : 0;
+  const committedLimit = selectedCard?.usedLimit ?? openAmount;
+  const availableLimit =
+    selectedCard?.availableLimit !== undefined
+      ? Number(selectedCard.availableLimit)
+      : Math.max(limit - committedLimit, 0);
+  const usedPercentage =
+    limit > 0 ? Math.round((committedLimit / limit) * 100) : 0;
   const isInvoiceAllPaid =
     items.length > 0 && items.every((item) => item.status === 'PAID');
 
@@ -192,6 +200,8 @@ function buildInvoiceSummary(
     ),
     total,
     limit,
+    usedLimit: committedLimit,
+    availableLimit,
     openAmount,
     paidAmount,
     usedPercentage,
@@ -597,9 +607,22 @@ export function InvoicesPage() {
     return actions;
   }, [actionLoading, selectedInstallment]);
 
+  const [payInvoiceDialogOpen, setPayInvoiceDialogOpen] = useState(false);
+  const [reopenInvoiceDialogOpen, setReopenInvoiceDialogOpen] = useState(false);
+  const reopenInvoiceMutation = useReopenInvoiceMutation();
+
   const isInvoiceAllPaid =
     filteredInvoiceItems.length > 0 &&
     filteredInvoiceItems.every((item) => item.status === 'PAID');
+  const hasPaidInstallments = filteredInvoiceItems.some(
+    (item) => item.status === 'PAID',
+  );
+  const openInstallmentsCount = filteredInvoiceItems.filter(
+    (item) => item.status === 'OPEN',
+  ).length;
+  const paidInstallmentsCount = filteredInvoiceItems.filter(
+    (item) => item.status === 'PAID',
+  ).length;
   const isPayInvoiceDisabled =
     filteredInvoiceItems.length === 0 ||
     isInvoiceAllPaid ||
@@ -630,7 +653,7 @@ export function InvoicesPage() {
     }
   }
 
-  async function handlePayInvoice() {
+  async function handleConfirmPayInvoice() {
     try {
       const result = await payInvoiceMutation.mutateAsync({
         month,
@@ -640,6 +663,25 @@ export function InvoicesPage() {
       setFeedbackMessage({
         tone: 'success',
         message: `${result.paidCount} ${result.paidCount === 1 ? 'parcela marcada' : 'parcelas marcadas'} como paga(s).`,
+      });
+    } catch (error) {
+      setFeedbackMessage({
+        tone: 'error',
+        message: getApiErrorMessage(error),
+      });
+    }
+  }
+
+  async function handleConfirmReopenInvoice() {
+    try {
+      const result = await reopenInvoiceMutation.mutateAsync({
+        month,
+        year,
+        creditCardId: selectedCardId || undefined,
+      });
+      setFeedbackMessage({
+        tone: 'success',
+        message: `${result.reopenedCount} ${result.reopenedCount === 1 ? 'parcela reaberta' : 'parcelas reabertas'} com sucesso.`,
       });
     } catch (error) {
       setFeedbackMessage({
@@ -710,17 +752,34 @@ export function InvoicesPage() {
           onItemActionClick={handleInstallmentActionClick}
         />
 
-        <Button
-          type="button"
-          size="lg"
-          disabled={isPayInvoiceDisabled}
-          loading={payInvoiceMutation.isPending}
-          onClick={handlePayInvoice}
-          leftIcon={<CreditCard aria-hidden="true" className="h-4 w-4" />}
-          className="h-11 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
-        >
-          {isInvoiceAllPaid ? 'Fatura já paga' : 'Marcar fatura como paga'}
-        </Button>
+        <div className="space-y-2">
+          <Button
+            type="button"
+            size="lg"
+            disabled={isPayInvoiceDisabled}
+            loading={payInvoiceMutation.isPending}
+            onClick={() => setPayInvoiceDialogOpen(true)}
+            leftIcon={<CreditCard aria-hidden="true" className="h-4 w-4" />}
+            className="h-11 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
+          >
+            {isInvoiceAllPaid ? 'Fatura já paga' : 'Marcar fatura como paga'}
+          </Button>
+
+          {hasPaidInstallments ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              disabled={reopenInvoiceMutation.isPending}
+              loading={reopenInvoiceMutation.isPending}
+              onClick={() => setReopenInvoiceDialogOpen(true)}
+              leftIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />}
+              className="h-11 w-full rounded-xl text-[0.86rem]"
+            >
+              Reabrir fatura
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="hidden lg:block">
@@ -758,7 +817,10 @@ export function InvoicesPage() {
               }}
               isPayDisabled={isPayInvoiceDisabled}
               isPaying={payInvoiceMutation.isPending}
-              onPayInvoice={handlePayInvoice}
+              onPayInvoice={() => setPayInvoiceDialogOpen(true)}
+              canReopenInvoice={hasPaidInstallments}
+              isReopening={reopenInvoiceMutation.isPending}
+              onReopenInvoice={() => setReopenInvoiceDialogOpen(true)}
             />
           </Suspense>
         ) : null}
@@ -770,6 +832,28 @@ export function InvoicesPage() {
         transactionDescription={selectedInstallment?.description ?? ''}
         confirming={deleteRecurringTransactionMutation.isPending}
         onConfirm={handleConfirmRecurringDelete}
+      />
+
+      <ConfirmDialog
+        open={payInvoiceDialogOpen}
+        onOpenChange={setPayInvoiceDialogOpen}
+        title="Marcar fatura como paga"
+        description={`Confirmar o pagamento em lote de ${openInstallmentsCount} ${openInstallmentsCount === 1 ? 'parcela em aberto' : 'parcelas em aberto'} desta fatura?`}
+        confirmText="Confirmar pagamento"
+        cancelText="Cancelar"
+        confirming={payInvoiceMutation.isPending}
+        onConfirm={handleConfirmPayInvoice}
+      />
+
+      <ConfirmDialog
+        open={reopenInvoiceDialogOpen}
+        onOpenChange={setReopenInvoiceDialogOpen}
+        title="Reabrir fatura"
+        description={`Deseja reabrir ${paidInstallmentsCount} ${paidInstallmentsCount === 1 ? 'parcela paga' : 'parcelas pagas'} desta fatura para o status aberto?`}
+        confirmText="Reabrir fatura"
+        cancelText="Cancelar"
+        confirming={reopenInvoiceMutation.isPending}
+        onConfirm={handleConfirmReopenInvoice}
       />
 
       <ActionSheet

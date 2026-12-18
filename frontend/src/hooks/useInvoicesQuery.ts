@@ -8,6 +8,7 @@ import {
 import {
   getInvoice,
   payInvoice,
+  reopenInvoice,
   type PayInvoicePayload,
 } from '@/services/invoicesService';
 import { queryKeys } from '@/lib/queryKeys';
@@ -58,6 +59,9 @@ export function useInstallmentActionMutation() {
         queryClient.invalidateQueries({
           queryKey: queryKeys.dashboard.all,
         }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
       ]);
     },
   });
@@ -78,6 +82,33 @@ export function usePayInvoiceMutation() {
         }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
+        }),
+      ]);
+    },
+  });
+}
+
+export function useReopenInvoiceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: PayInvoicePayload) => reopenInvoice(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.invoices.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.creditCards.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.dashboard.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.all,
         }),
       ]);
     },

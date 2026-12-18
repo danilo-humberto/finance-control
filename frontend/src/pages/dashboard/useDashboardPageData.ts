@@ -3,11 +3,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
-import {
-  useDashboardInvoicesQuery,
-  useDashboardMonthlyCategoryExpensesQuery,
-  useDashboardRecentTransactionsQuery,
-} from '@/hooks/useDashboardQuery';
+import { useDashboardSummaryQuery } from '@/hooks/useDashboardQuery';
 import { getCurrentMonthYear } from '@/utils/invoiceCycle';
 
 function getApiErrorMessage(error: unknown) {
@@ -43,51 +39,39 @@ type UseDashboardPageDataOptions = {
 };
 
 export function useDashboardPageData(
-  options: UseDashboardPageDataOptions = {},
+  _options: UseDashboardPageDataOptions = {},
 ) {
-  const { enableCategoryExpenses = false } = options;
   const navigate = useNavigate();
   const { user } = useAuth();
-  const currentMonthYear = useMemo(() => getCurrentMonthYear(), []);
-  const invoicesQuery = useDashboardInvoicesQuery();
-  const recentTransactionsQuery = useDashboardRecentTransactionsQuery();
-  const monthlyCategoryExpensesQuery = useDashboardMonthlyCategoryExpensesQuery(
-    currentMonthYear.month,
-    currentMonthYear.year,
-    enableCategoryExpenses,
-  );
+  const fallbackMonthYear = useMemo(() => getCurrentMonthYear(), []);
+  const summaryQuery = useDashboardSummaryQuery();
 
-  const invoices = invoicesQuery.data ?? [];
-  const transactions = recentTransactionsQuery.data ?? [];
-  const invoiceError = invoicesQuery.isError
-    ? getApiErrorMessage(invoicesQuery.error)
-    : null;
-  const transactionsError = recentTransactionsQuery.isError
-    ? getApiErrorMessage(recentTransactionsQuery.error)
-    : null;
-  const monthlyCategoryExpensesError = monthlyCategoryExpensesQuery.isError
-    ? getApiErrorMessage(monthlyCategoryExpensesQuery.error)
+  const summary = summaryQuery.data ?? null;
+  const currentMonthYear = summary
+    ? { month: summary.month, year: summary.year }
+    : fallbackMonthYear;
+  const summaryError = summaryQuery.isError
+    ? getApiErrorMessage(summaryQuery.error)
     : null;
 
   return {
     currentMonthYear,
-    invoices,
-    invoiceError,
-    invoicesLoading: invoicesQuery.isPending,
-    monthlyCategoryExpenses: monthlyCategoryExpensesQuery.data ?? null,
-    monthlyCategoryExpensesError,
-    monthlyCategoryExpensesLoading:
-      enableCategoryExpenses && monthlyCategoryExpensesQuery.isPending,
+    kpis: summary?.kpis ?? null,
+    invoices: summary?.currentInvoices ?? [],
+    invoiceError: summaryError,
+    invoicesLoading: summaryQuery.isPending,
+    monthlyCategoryExpenses: summary?.expensesByCategory ?? null,
+    monthlyCategoryExpensesError: summaryError,
+    monthlyCategoryExpensesLoading: summaryQuery.isPending,
     onAddCard: () => navigate('/credit-cards'),
     onNewPurchase: () => navigate('/transactions/new'),
-    onRetryInvoices: () => void invoicesQuery.refetch(),
-    onRetryMonthlyCategoryExpenses: () =>
-      void monthlyCategoryExpensesQuery.refetch(),
-    onRetryTransactions: () => void recentTransactionsQuery.refetch(),
+    onRetryInvoices: () => void summaryQuery.refetch(),
+    onRetryMonthlyCategoryExpenses: () => void summaryQuery.refetch(),
+    onRetryTransactions: () => void summaryQuery.refetch(),
     photoUrl: user?.photoURL,
-    transactions,
-    transactionsError,
-    transactionsLoading: recentTransactionsQuery.isPending,
+    transactions: summary?.recentTransactions ?? [],
+    transactionsError: summaryError,
+    transactionsLoading: summaryQuery.isPending,
     userEmail: user?.email,
     userName: user?.displayName,
   };

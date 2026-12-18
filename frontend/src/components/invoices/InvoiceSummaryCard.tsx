@@ -13,6 +13,8 @@ export type InvoiceSummaryData = {
   closingDate: string;
   total: number;
   limit: number;
+  usedLimit: number;
+  availableLimit: number;
   openAmount: number;
   paidAmount: number;
   usedPercentage: number;

@@ -1,5 +1,9 @@
 import { type CreateRecurringTransactionPayload } from '@/types/recurring-transaction';
-import { type CreateTransactionPayload } from '@/types/transaction';
+import {
+  type CreateTransactionPayload,
+  type PaymentMethod,
+  type TransactionType,
+} from '@/types/transaction';
 import { isIsoDate } from '@/utils/transactionForm';
 
 type TransactionPayloadInvoiceOption = {
@@ -14,12 +18,14 @@ type BuildTransactionPayloadParams = {
   invoiceOptions: TransactionPayloadInvoiceOption[];
   isEditMode: boolean;
   note: string;
+  paymentMethod: PaymentMethod;
   purchaseDate: string;
   selectedCardId: string;
   selectedCategoryId: string;
   selectedSubcategoryId?: string | null;
   selectedInvoiceId: string;
   summaryInstallments: number;
+  transactionType: TransactionType;
 };
 
 export function buildTransactionPayload({
@@ -28,21 +34,21 @@ export function buildTransactionPayload({
   invoiceOptions,
   isEditMode,
   note,
+  paymentMethod,
   purchaseDate,
   selectedCardId,
   selectedCategoryId,
   selectedSubcategoryId,
   selectedInvoiceId,
   summaryInstallments,
+  transactionType,
 }: BuildTransactionPayloadParams): CreateTransactionPayload {
   const trimmedDescription = description.trim();
   const trimmedNote = note.trim();
-  const selectedInvoice = invoiceOptions.find(
-    (invoice) => invoice.id === selectedInvoiceId,
-  );
+  const isCreditCard = paymentMethod === 'CREDIT_CARD';
 
   if (!trimmedDescription) {
-    throw new Error('Informe a descrição da compra.');
+    throw new Error('Informe a descrição do lançamento.');
   }
 
   if (!Number.isFinite(amountValue) || amountValue <= 0) {
@@ -50,41 +56,48 @@ export function buildTransactionPayload({
   }
 
   if (!isIsoDate(purchaseDate)) {
-    throw new Error('Selecione a data da compra.');
+    throw new Error('Selecione a data do lançamento.');
   }
 
   if (!selectedCategoryId) {
     throw new Error('Selecione uma categoria.');
   }
 
-  if (!selectedCardId) {
-    throw new Error('Selecione um cartão.');
-  }
-
-  if (!selectedInvoice) {
-    throw new Error('Selecione a fatura de destino.');
-  }
-
-  if (!Number.isInteger(summaryInstallments) || summaryInstallments < 1) {
-    throw new Error('Informe uma quantidade válida de parcelas.');
-  }
-
-  if (!selectedInvoice.month || !selectedInvoice.year) {
-    throw new Error('Selecione a fatura de destino.');
+  if (transactionType === 'INCOME' && isCreditCard) {
+    throw new Error('Receitas não podem ser lançadas no cartão de crédito.');
   }
 
   const payload: CreateTransactionPayload = {
     description: trimmedDescription,
     amount: amountValue,
-    transactionType: 'EXPENSE',
-    paymentMethod: 'CREDIT_CARD',
+    transactionType,
+    paymentMethod,
     purchaseDate,
     categoryId: selectedCategoryId,
-    creditCardId: selectedCardId,
-    installmentsCount: summaryInstallments,
-    invoiceStartMonth: selectedInvoice.month,
-    invoiceStartYear: selectedInvoice.year,
+    installmentsCount: isCreditCard ? summaryInstallments : 1,
   };
+
+  if (isCreditCard) {
+    const selectedInvoice = invoiceOptions.find(
+      (invoice) => invoice.id === selectedInvoiceId,
+    );
+
+    if (!selectedCardId) {
+      throw new Error('Selecione um cartão.');
+    }
+
+    if (!selectedInvoice || !selectedInvoice.month || !selectedInvoice.year) {
+      throw new Error('Selecione a fatura de destino.');
+    }
+
+    if (!Number.isInteger(summaryInstallments) || summaryInstallments < 1) {
+      throw new Error('Informe uma quantidade válida de parcelas.');
+    }
+
+    payload.creditCardId = selectedCardId;
+    payload.invoiceStartMonth = selectedInvoice.month;
+    payload.invoiceStartYear = selectedInvoice.year;
+  }
 
   if (selectedSubcategoryId) {
     payload.subcategoryId = selectedSubcategoryId;
@@ -103,26 +116,31 @@ type BuildRecurringTransactionPayloadParams = {
   amountValue: number;
   description: string;
   note: string;
+  paymentMethod: PaymentMethod;
   purchaseDate: string;
   selectedCardId: string;
   selectedCategoryId: string;
   selectedSubcategoryId?: string | null;
+  transactionType: TransactionType;
 };
 
 export function buildRecurringTransactionPayload({
   amountValue,
   description,
   note,
+  paymentMethod,
   purchaseDate,
   selectedCardId,
   selectedCategoryId,
   selectedSubcategoryId,
+  transactionType,
 }: BuildRecurringTransactionPayloadParams): CreateRecurringTransactionPayload {
   const trimmedDescription = description.trim();
   const trimmedNote = note.trim();
+  const isCreditCard = paymentMethod === 'CREDIT_CARD';
 
   if (!trimmedDescription) {
-    throw new Error('Informe a descrição da compra.');
+    throw new Error('Informe a descrição do lançamento.');
   }
 
   if (!Number.isFinite(amountValue) || amountValue <= 0) {
@@ -130,14 +148,18 @@ export function buildRecurringTransactionPayload({
   }
 
   if (!isIsoDate(purchaseDate)) {
-    throw new Error('Selecione a data da compra.');
+    throw new Error('Selecione a data do lançamento.');
   }
 
   if (!selectedCategoryId) {
     throw new Error('Selecione uma categoria.');
   }
 
-  if (!selectedCardId) {
+  if (transactionType === 'INCOME' && isCreditCard) {
+    throw new Error('Receitas recorrentes não podem usar cartão de crédito.');
+  }
+
+  if (isCreditCard && !selectedCardId) {
     throw new Error('Selecione um cartão.');
   }
 
@@ -150,13 +172,16 @@ export function buildRecurringTransactionPayload({
   const payload: CreateRecurringTransactionPayload = {
     description: trimmedDescription,
     amount: amountValue,
-    transactionType: 'EXPENSE',
-    paymentMethod: 'CREDIT_CARD',
+    transactionType,
+    paymentMethod,
     categoryId: selectedCategoryId,
-    creditCardId: selectedCardId,
     billingDay,
     startDate,
   };
+
+  if (isCreditCard) {
+    payload.creditCardId = selectedCardId;
+  }
 
   if (selectedSubcategoryId) {
     payload.subcategoryId = selectedSubcategoryId;
