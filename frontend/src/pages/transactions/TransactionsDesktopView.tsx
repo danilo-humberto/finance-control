@@ -1,14 +1,17 @@
 import {
   ArrowDown,
   ArrowUp,
+  Banknote,
   CalendarClock,
   ChevronDown,
   CreditCard,
   Edit3,
+  Landmark,
   LayoutGrid,
   LoaderCircle,
   MoreVertical,
   Plus,
+  QrCode,
   Repeat,
   Search,
   SlidersHorizontal,
@@ -31,6 +34,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { type PaymentMethod } from '@/types/transaction';
 
 export type DesktopTransactionGroup = {
   key: 'future' | 'today' | 'yesterday' | 'week' | 'older';
@@ -81,9 +85,29 @@ const filterOptions: FilterOption[] = [
   { value: 'income', label: 'Entradas', icon: ArrowUp },
   { value: 'expense', label: 'Saídas', icon: ArrowDown },
   { value: 'card', label: 'Cartão', icon: CreditCard },
-  { value: 'pix', label: 'PIX', icon: Wallet },
+  { value: 'pix', label: 'PIX', icon: QrCode },
   { value: 'future', label: 'Futuros', icon: CalendarClock },
 ];
+
+function getPaymentMethodIcon(method?: PaymentMethod): LucideIcon {
+  if (method === 'PIX') {
+    return QrCode;
+  }
+
+  if (method === 'CASH') {
+    return Banknote;
+  }
+
+  if (method === 'DEBIT') {
+    return Landmark;
+  }
+
+  if (method === 'OTHER') {
+    return Wallet;
+  }
+
+  return CreditCard;
+}
 
 export function TransactionsDesktopView({
   activeFilter,
@@ -122,7 +146,7 @@ export function TransactionsDesktopView({
           leftIcon={<Plus aria-hidden="true" className="h-5 w-5" />}
           className="h-11 shrink-0 rounded-xl px-5"
         >
-          Nova compra
+          Novo lançamento
         </Button>
       </header>
 
@@ -182,11 +206,11 @@ export function TransactionsDesktopView({
       ) : (
         <EmptyState
           title="Nenhuma movimentação encontrada"
-          description="Registre sua primeira compra para começar."
+          description="Registre seu primeiro lançamento para começar."
           icon={<Search aria-hidden="true" className="h-5 w-5" />}
           action={
             <Button type="button" size="sm" onClick={onCreateClick}>
-              Nova compra
+              Novo lançamento
             </Button>
           }
         />
@@ -224,8 +248,12 @@ function DesktopTransactionsSummary({
           >
             <span
               className={cn(
-                'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-app-icon text-brand-400',
-                item.tone === 'expense' && 'bg-red-500/20 text-red-400',
+                'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-success-surface text-success-text',
+                item.tone === 'expense' && 'bg-danger-surface text-danger-text',
+                item.tone === 'balance' &&
+                  (isNegativeBalance
+                    ? 'bg-danger-surface text-danger-text'
+                    : 'bg-neutral-surface text-neutral-text'),
               )}
             >
               <Icon aria-hidden="true" className="h-6 w-6" />
@@ -234,8 +262,8 @@ function DesktopTransactionsSummary({
               <p className="text-sm text-app-muted">{item.label}</p>
               <p
                 className={cn(
-                  'mt-2 truncate text-xl font-bold text-brand-400',
-                  isDanger && 'text-red-400',
+                  'currency-kpi mt-2 font-bold text-success-text',
+                  isDanger && 'text-danger-text',
                 )}
               >
                 {isNegativeBalance ? '-' : ''}
@@ -364,6 +392,7 @@ function DesktopTransactionRow({
   const { formatCurrency, formatDateLabel } = usePreferences();
   const [menuOpen, setMenuOpen] = useState(false);
   const isIncome = transaction.transactionType === 'INCOME';
+  const PaymentIcon = getPaymentMethodIcon(transaction.paymentMethod);
 
   function handleMenuBlur(event: FocusEvent<HTMLDivElement>) {
     if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -388,7 +417,7 @@ function DesktopTransactionRow({
   }
 
   return (
-    <article className="grid min-h-[5.25rem] grid-cols-[3rem_minmax(0,1fr)_5.5rem_7.5rem_2rem] items-center gap-4 border-b border-app-border/80 px-4 py-3 transition-colors last:border-b-0 hover:bg-app-elevated/25 xl:grid-cols-[3rem_minmax(0,1fr)_10rem_5.5rem_7.5rem_2rem]">
+    <article className="grid min-h-[5.25rem] grid-cols-[3rem_minmax(0,1fr)_5.5rem_minmax(8.5rem,auto)_2rem] items-center gap-4 border-b border-app-border/80 px-4 py-3 transition-colors last:border-b-0 hover:bg-app-elevated/25 xl:grid-cols-[3rem_minmax(0,1fr)_11rem_5.5rem_minmax(8.5rem,auto)_2rem]">
       <TransactionCategoryIcon
         color={transaction.categoryColor}
         icon={transaction.categoryIcon}
@@ -409,7 +438,7 @@ function DesktopTransactionRow({
         {transaction.isRecurring ? (
           <Repeat aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-400" />
         ) : (
-          <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <PaymentIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
         )}
         <span className="truncate">
           {transaction.paymentLabel}
@@ -417,14 +446,14 @@ function DesktopTransactionRow({
         </span>
       </div>
 
-      <time className="text-right text-xs text-app-muted">
+      <time className="whitespace-nowrap text-right text-xs text-app-muted">
         {formatDateLabel(transaction.timeLabel)}
       </time>
 
       <p
         className={cn(
-          'truncate text-right text-sm font-semibold',
-          isIncome ? 'text-brand-400' : 'text-red-400',
+          'currency-value text-right text-sm font-semibold',
+          isIncome ? 'text-success-text' : 'text-danger-text',
         )}
       >
         {isIncome ? '+' : '-'} {formatCurrency(Math.abs(transaction.amount))}

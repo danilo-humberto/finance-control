@@ -205,8 +205,8 @@ export function CreditCardsDesktopView({
         <SummaryCard
           title="Fatura aberta"
           value={formatCurrency(summary.openInvoiceTotal)}
-          description={`Em ${summary.openCardsCount} cartão${
-            summary.openCardsCount === 1 ? '' : 's'
+          description={`Em ${summary.openCardsCount} ${
+            summary.openCardsCount === 1 ? 'cartão' : 'cartões'
           }`}
           icon={FileText}
           loading={loading}
@@ -303,15 +303,15 @@ function SummaryCard({
   return (
     <article className="min-h-[8rem] rounded-2xl border border-app-border bg-app-surface/75 p-4 shadow-lg shadow-black/15">
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-icon text-brand-400">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-surface text-neutral-text">
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-app-text">{title}</p>
           {loading ? (
             <div className="mt-4 h-7 w-32 animate-pulse rounded-full bg-app-elevated" />
           ) : (
-            <strong className="mt-4 block truncate text-2xl font-bold leading-none text-app-text">
+            <strong className="currency-kpi mt-4 block font-bold text-app-text">
               {value}
             </strong>
           )}
@@ -385,10 +385,14 @@ function DesktopCardItem({ card, onSelect, selected }: DesktopCardItemProps) {
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-4">
+      <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2.5 2xl:grid-cols-3">
         <Metric label="Limite" value={formatCurrency(card.limit)} />
         <Metric label="Utilizado" value={formatCurrency(card.used)} />
-        <Metric label="Fatura atual" value={formatCurrency(card.currentInvoiceTotal)} />
+        <Metric
+          label="Fatura atual"
+          value={formatCurrency(card.currentInvoiceTotal)}
+          className="col-span-2 border-t border-app-border/60 pt-2 2xl:col-span-1 2xl:border-t-0 2xl:pt-0"
+        />
       </div>
 
       <div className="mt-4 flex items-center gap-3">
@@ -414,15 +418,16 @@ function DesktopCardItem({ card, onSelect, selected }: DesktopCardItemProps) {
 }
 
 type MetricProps = {
+  className?: string;
   label: string;
   value: string;
 };
 
-function Metric({ label, value }: MetricProps) {
+function Metric({ className, label, value }: MetricProps) {
   return (
-    <div className="min-w-0">
+    <div className={cn('min-w-0', className)}>
       <p className="truncate text-xs leading-4 text-app-muted">{label}</p>
-      <p className="truncate text-sm font-semibold leading-5 text-app-text">
+      <p className="currency-compact mt-0.5 font-semibold text-app-text">
         {value}
       </p>
     </div>
@@ -443,8 +448,8 @@ function GenericCreditCardVisual({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-xl p-5 shadow-lg shadow-black/20',
-        large ? 'aspect-[1.72]' : 'aspect-[1.72]',
+        'relative flex flex-col justify-between overflow-hidden rounded-xl shadow-lg shadow-black/20',
+        large ? 'min-h-[11rem] p-5' : 'min-h-[10rem] p-4',
       )}
       style={{
         background: visualStyle.background,
@@ -457,9 +462,16 @@ function GenericCreditCardVisual({
         className="absolute -right-12 -top-16 h-36 w-36 rounded-full opacity-25 blur-2xl"
         style={{ backgroundColor: visualStyle.overlayColor }}
       />
-      <div className="relative z-10 flex items-start justify-between gap-4">
+      <div className="relative z-10 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-xl font-bold leading-tight">{card.name}</p>
+          <p
+            className={cn(
+              'truncate font-bold leading-tight',
+              large ? 'text-xl' : 'text-lg',
+            )}
+          >
+            {card.name}
+          </p>
           <p
             className="mt-1 text-xs font-medium"
             style={{ color: visualStyle.mutedTextColor }}
@@ -468,7 +480,7 @@ function GenericCreditCardVisual({
           </p>
         </div>
         <span
-          className="rounded-full px-2 py-1 text-xs font-semibold"
+          className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold"
           style={{
             backgroundColor: visualStyle.chipBackground,
             color: visualStyle.textColor,
@@ -478,13 +490,21 @@ function GenericCreditCardVisual({
         </span>
       </div>
 
-      <div className="absolute bottom-5 left-5 flex items-center gap-3">
+      <div className="relative z-10 mt-5 flex items-center gap-3">
         <span
-          className="grid h-9 w-12 place-items-center rounded-lg border border-current/25"
+          className={cn(
+            'grid place-items-center rounded-lg border border-current/25',
+            large ? 'h-9 w-12' : 'h-7 w-10',
+          )}
           style={{ backgroundColor: visualStyle.chipBackground }}
           aria-hidden="true"
         >
-          <span className="h-5 w-7 rounded-md border border-current/40" />
+          <span
+            className={cn(
+              'rounded-md border border-current/40',
+              large ? 'h-5 w-7' : 'h-4 w-6',
+            )}
+          />
         </span>
         <Wifi aria-hidden="true" className="h-5 w-5 rotate-90 opacity-80" />
       </div>
@@ -561,21 +581,11 @@ function CardDetailsPanel({
         <GenericCreditCardVisual card={card} large />
       </div>
 
-      <div className="mt-5 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-xl font-bold leading-tight text-app-text">
-            {card.name}
-          </h3>
-          <p className="mt-1 text-sm text-app-muted">Cartão de crédito</p>
-        </div>
-        <button
-          type="button"
-          aria-label={`Editar cartão ${card.name}`}
-          onClick={() => onEditCard(card.source)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-app-border bg-app-bg/35 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <Edit3 aria-hidden="true" className="h-4 w-4" />
-        </button>
+      <div className="mt-5 min-w-0">
+        <h3 className="truncate text-xl font-bold leading-tight text-app-text">
+          {card.name}
+        </h3>
+        <p className="mt-1 text-sm text-app-muted">Cartão de crédito</p>
       </div>
 
       <dl className="mt-5 space-y-2.5 text-sm">
@@ -665,7 +675,7 @@ function DetailRow({ label, value }: DetailRowProps) {
   return (
     <div className="flex items-center justify-between gap-4">
       <dt className="text-app-muted">{label}</dt>
-      <dd className="truncate text-right font-semibold text-app-text">{value}</dd>
+      <dd className="currency-value text-right font-semibold text-app-text">{value}</dd>
     </div>
   );
 }

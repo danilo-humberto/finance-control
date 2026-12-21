@@ -2,14 +2,17 @@ import { MessageSquareText } from 'lucide-react';
 
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
+import { cn } from '@/lib/utils';
 
 type PurchaseNoteCardProps = {
+  compact?: boolean;
   note: string;
   maxLength: number;
   onNoteChange: (value: string) => void;
 };
 
 export function PurchaseNoteCard({
+  compact = false,
   note,
   maxLength,
   onNoteChange,
@@ -37,7 +40,10 @@ export function PurchaseNoteCard({
             maxLength={maxLength}
             placeholder="Adicione uma observação..."
             onChange={(event) => onNoteChange(event.target.value)}
-            className="min-h-[4rem] resize-none rounded-xl bg-app-bg/35 px-3 py-2.5 pl-9 pr-12 text-[0.8rem]"
+            className={cn(
+              'resize-none rounded-xl bg-app-bg/35 px-3 py-2.5 pl-9 pr-12 text-[0.8rem]',
+              compact ? 'min-h-[3.25rem]' : 'min-h-[4rem]',
+            )}
           />
           <span className="pointer-events-none absolute bottom-2 right-3 text-[0.72rem] font-medium text-app-muted">
             {note.length}/{maxLength}

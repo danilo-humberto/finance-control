@@ -2,16 +2,13 @@ import { SettingsDialog } from '@/components/settings/SettingsDialog';
 import { UserAvatar } from '@/components/user/UserAvatar';
 import {
   ChevronRight,
-  LayoutGrid,
   LogOut,
   Moon,
   Pencil,
-  Repeat,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { GeneralPreferencesContent } from './GeneralPreferencesPage';
 import { ProfileSettingsContent } from './ProfileSettingsPage';
@@ -51,27 +48,27 @@ const SettingsCard = forwardRef<HTMLButtonElement, SettingsCardProps>(
       ref={ref}
       type="button"
       onClick={onClick}
-      className="group flex min-h-52 w-full flex-col rounded-2xl border border-app-border bg-app-surface/75 p-5 text-left shadow-lg shadow-black/15 transition-colors hover:border-brand-800/75 hover:bg-app-elevated/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      className="group flex min-h-44 w-full flex-col rounded-2xl border border-app-border bg-app-surface/75 p-5 text-left shadow-lg shadow-black/15 transition-colors hover:border-brand-800/75 hover:bg-app-elevated/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
     >
       <div className="flex w-full items-start justify-between gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-icon text-brand-400">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-neutral-surface text-neutral-text">
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
         {badge ? (
-          <span className="rounded-lg bg-brand-500/15 px-2.5 py-1 text-xs font-semibold text-brand-400">
+          <span className="rounded-lg bg-accent-surface px-2.5 py-1 text-xs font-semibold text-accent-text">
             {badge}
           </span>
         ) : null}
       </div>
 
-      <span className="mt-5 block text-base font-semibold text-app-text">
+      <span className="mt-4 block text-base font-semibold text-app-text">
         {title}
       </span>
-      <span className="mt-2 block max-w-56 text-sm leading-6 text-app-muted">
+      <span className="mt-1.5 block max-w-sm text-sm leading-6 text-app-muted">
         {description}
       </span>
 
-      <span className="mt-auto flex w-full items-center justify-between pt-5 text-xs font-semibold text-brand-400">
+      <span className="mt-auto flex w-full items-center justify-between pt-4 text-xs font-semibold text-accent-text">
         Abrir configuração
         <ChevronRight
           aria-hidden="true"
@@ -95,7 +92,6 @@ export function SettingsDesktopView({
   userName,
   userPhotoUrl,
 }: SettingsDesktopViewProps) {
-  const navigate = useNavigate();
   const [activeDialog, setActiveDialog] =
     useState<SettingsDialogKey>(initialDialog);
   const triggerRefs = useRef<Record<DialogTriggerKey, HTMLButtonElement | null>>({
@@ -184,19 +180,7 @@ export function SettingsDesktopView({
           Preferências
         </h2>
 
-        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-          <SettingsCard
-            title="Categorias"
-            description="Organize suas categorias de receitas e despesas."
-            icon={LayoutGrid}
-            onClick={() => navigate('/categories')}
-          />
-          <SettingsCard
-            title="Recorrências"
-            description="Gerencie assinaturas e cobranças automáticas."
-            icon={Repeat}
-            onClick={() => navigate('/recurring')}
-          />
+        <div className="grid gap-4 md:grid-cols-2">
           <SettingsCard
             ref={(node) => {
               triggerRefs.current.theme = node;
@@ -220,17 +204,27 @@ export function SettingsDesktopView({
         </div>
       </section>
 
-      <div className="flex justify-end">
+      <section
+        className="flex items-center justify-between gap-4 rounded-2xl border border-app-border bg-app-surface/75 px-5 py-4 shadow-lg shadow-black/15"
+        aria-label="Sessão da conta"
+      >
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-app-text">Sessão</h2>
+          <p className="mt-0.5 text-xs text-app-muted">
+            Encerre o acesso à sua conta neste dispositivo com segurança.
+          </p>
+        </div>
+
         <button
           type="button"
           onClick={onLogout}
           disabled={isLoggingOut}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-danger-border bg-transparent px-4 text-sm font-semibold text-danger-text transition-colors hover:bg-danger-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-danger-border bg-transparent px-4 text-sm font-semibold text-danger-text transition-colors hover:bg-danger-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger disabled:cursor-not-allowed disabled:opacity-60"
         >
           <LogOut aria-hidden="true" className="h-4 w-4" />
           {isLoggingOut ? 'Saindo...' : 'Sair da conta'}
         </button>
-      </div>
+      </section>
 
       <SettingsDialog
         open={activeDialog === 'profile'}

@@ -127,16 +127,19 @@ export function TransactionForm({
         ? 'Salvando...'
         : isEditMode
           ? 'Salvar alterações'
-          : 'Salvar compra'}
+          : 'Salvar lançamento'}
     </Button>
   );
+
+  const isDialog = presentation === 'dialog';
 
   const purchaseInfo = (
     <PurchaseInfoCard
       description={description}
       amount={amount}
       purchaseDate={purchaseDate}
-      useDesktopControls={presentation === 'dialog'}
+      useDesktopControls={isDialog}
+      compact={isDialog}
       onDescriptionChange={onDescriptionChange}
       onAmountChange={onAmountChange}
       onPurchaseDateChange={onPurchaseDateChange}
@@ -160,6 +163,7 @@ export function TransactionForm({
       errorCards={errorCards}
       errorCategories={errorCategories}
       isRecurring={paymentMode === 'recurring'}
+      compact={isDialog}
       onCardChange={onCardChange}
       onCategoryChange={onCategoryChange}
       onPaymentMethodChange={onPaymentMethodChange}
@@ -183,6 +187,7 @@ export function TransactionForm({
     <PurchaseNoteCard
       note={note}
       maxLength={noteMaxLength}
+      compact={isDialog}
       onNoteChange={onNoteChange}
     />
   );
@@ -195,25 +200,25 @@ export function TransactionForm({
     />
   );
 
-  if (presentation === 'dialog') {
+  if (isDialog) {
     return (
       <form
         onSubmit={onSubmit}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5">
           {submitError ? (
-            <div className="mb-5">
+            <div className="mb-3.5">
               <AuthMessage tone="error">{submitError}</AuthMessage>
             </div>
           ) : null}
 
-          <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-            <div className="space-y-5">
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-3">
               {purchaseInfo}
               {purchaseDetails}
             </div>
-            <div className="space-y-5">
+            <div className="space-y-3">
               {paymentMethodCard}
               {purchaseNote}
               {purchaseSummary}
@@ -221,12 +226,12 @@ export function TransactionForm({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-app-border bg-app-surface/95 px-6 py-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-app-border bg-app-surface/95 px-5 py-3">
           <Button
             type="button"
             variant="secondary"
             onClick={onBack}
-            className="h-11 rounded-xl px-5 text-[0.86rem]"
+            className="h-10 rounded-xl px-5 text-[0.86rem]"
           >
             Cancelar
           </Button>

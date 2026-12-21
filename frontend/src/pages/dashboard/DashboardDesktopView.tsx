@@ -1,11 +1,15 @@
 import {
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   DollarSign,
   FileText,
   LoaderCircle,
   Plus,
   Receipt,
+  TrendingDown,
+  TrendingUp,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -16,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { formatMonthYearLabel } from '@/utils/monthlyCategoryChart';
 import { getLimitUsageTone } from '@/utils/semanticColors';
 import {
   type DashboardCurrentInvoice,
@@ -28,11 +33,13 @@ type DashboardDesktopViewProps = DashboardPageData;
 
 type SummaryCardProps = {
   description: string;
+  descriptionClassName?: string;
   icon: LucideIcon;
   loading?: boolean;
-  tone?: 'default' | 'success' | 'danger';
+  tone?: 'default' | 'success' | 'warning' | 'danger';
   title: string;
   value: string;
+  valueClassName?: string;
 };
 
 const maxPercent = 100;
@@ -129,8 +136,35 @@ function formatSignedCurrency(
   return `+${formatCurrency(value)}`;
 }
 
+const changePercentFormatter = new Intl.NumberFormat('pt-BR', {
+  maximumFractionDigits: 1,
+  minimumFractionDigits: 0,
+});
+
+function formatMonthlyChangeDescription(
+  changePercent: number | null,
+  previousMonthExpenses: number,
+  monthlyExpenses: number,
+) {
+  if (changePercent === null) {
+    if (previousMonthExpenses === 0 && monthlyExpenses > 0) {
+      return 'Sem gastos no mês anterior';
+    }
+
+    return 'Sem comparativo anterior';
+  }
+
+  if (Math.abs(changePercent) < 0.05) {
+    return 'Igual ao mês anterior';
+  }
+
+  const sign = changePercent > 0 ? '+' : '-';
+  return `${sign}${changePercentFormatter.format(Math.abs(changePercent))}% vs mês anterior`;
+}
+
 export function DashboardDesktopView({
   currentMonthYear,
+  isCurrentMonth,
   kpis,
   invoices,
   invoiceError,
@@ -139,9 +173,13 @@ export function DashboardDesktopView({
   monthlyCategoryExpensesError,
   monthlyCategoryExpensesLoading,
   onNewPurchase,
+  onNextMonth,
+  onPreviousMonth,
+  onResetCurrentMonth,
   onRetryInvoices,
   onRetryMonthlyCategoryExpenses,
   onRetryTransactions,
+  selectedMonthYear,
   transactions,
   transactionsError,
   transactionsLoading,
@@ -165,10 +203,37 @@ export function DashboardDesktopView({
   const usedLimitPercentage =
     kpis?.committedLimitPercentage ??
     (totalLimit > 0 ? clampPercentage((committedLimitTotal / totalLimit) * 100) : 0);
+  const limitTone = getLimitUsageTone(usedLimitPercentage);
+  const limitSummaryTone: SummaryCardProps['tone'] =
+    usedLimitPercentage >= 90
+      ? 'danger'
+      : usedLimitPercentage >= 70
+        ? 'warning'
+        : 'default';
   const nextInvoice = kpis?.nextInvoice ?? null;
-  const recentTransactionsTotal = transactions.reduce(
-    (total, transaction) => total + Math.abs(transaction.amount),
-    0,
+  const monthlyExpenses = kpis?.monthlyExpenses ?? monthlyCategoryExpenses?.total ?? 0;
+  const previousMonthExpenses = kpis?.previousMonthExpenses ?? 0;
+  const monthlyExpensesChangePercent = kpis?.monthlyExpensesChangePercent ?? null;
+  const monthlyExpensesDescription = formatMonthlyChangeDescription(
+    monthlyExpensesChangePercent,
+    previousMonthExpenses,
+    monthlyExpenses,
+  );
+  const monthlyExpensesTone: SummaryCardProps['tone'] =
+    monthlyExpensesChangePercent === null || Math.abs(monthlyExpensesChangePercent) < 0.05
+      ? 'default'
+      : monthlyExpensesChangePercent > 0
+        ? 'danger'
+        : 'success';
+  const monthlyExpensesIcon =
+    monthlyExpensesChangePercent !== null && monthlyExpensesChangePercent < 0
+      ? TrendingDown
+      : monthlyExpensesChangePercent !== null && monthlyExpensesChangePercent > 0
+        ? TrendingUp
+        : Wallet;
+  const periodLabel = formatMonthYearLabel(
+    selectedMonthYear.month,
+    selectedMonthYear.year,
   );
 
   return (
@@ -184,15 +249,54 @@ export function DashboardDesktopView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled
-            title="Filtro de período será ativado em uma etapa futura."
-            className="inline-flex h-11 cursor-not-allowed items-center gap-2 rounded-xl border border-app-border bg-app-surface/70 px-4 text-sm font-medium text-app-muted"
+          <div
+            className="inline-flex h-11 items-center rounded-xl border border-app-border bg-app-surface/75 p-1 shadow-sm"
+            role="group"
+            aria-label="Selecionar período do resumo"
           >
-            <CalendarDays aria-hidden="true" className="h-4 w-4" />
-            Período atual
-          </button>
+            <button
+              type="button"
+              onClick={onPreviousMonth}
+              aria-label="Mês anterior"
+              title="Mês anterior"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetCurrentMonth}
+              disabled={isCurrentMonth}
+              title={
+                isCurrentMonth
+                  ? 'Período atual'
+                  : 'Clique para voltar ao mês atual'
+              }
+              className={cn(
+                'inline-flex h-9 min-w-[9.5rem] items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                isCurrentMonth
+                  ? 'cursor-default text-app-text'
+                  : 'text-accent-text hover:bg-app-elevated',
+              )}
+            >
+              <CalendarDays
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-app-muted"
+              />
+              <span className="whitespace-nowrap">{periodLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onNextMonth}
+              aria-label="Próximo mês"
+              title="Próximo mês"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
 
           <Button
             type="button"
@@ -200,13 +304,13 @@ export function DashboardDesktopView({
             leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}
             className="h-11 rounded-xl px-4"
           >
-            Nova compra
+            Novo lançamento
           </Button>
         </div>
       </header>
 
       <section
-        className="grid gap-4 xl:grid-cols-4"
+        className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4"
         aria-label="Resumo financeiro"
       >
         <SummaryCard
@@ -226,6 +330,8 @@ export function DashboardDesktopView({
           description={`${formatCurrency(committedLimitTotal)} de ${formatCurrency(totalLimit)}`}
           icon={CreditCard}
           loading={invoicesLoading}
+          tone={limitSummaryTone}
+          valueClassName={usedLimitPercentage >= 70 ? limitTone.textClass : undefined}
         />
         <SummaryCard
           title="Próxima fatura"
@@ -237,16 +343,22 @@ export function DashboardDesktopView({
           }
           icon={FileText}
           loading={invoicesLoading}
-          tone="success"
+          tone={nextInvoice ? 'default' : 'success'}
         />
         <SummaryCard
-          title="Movimentações recentes"
-          value={formatCurrency(recentTransactionsTotal)}
-          description={`${transactions.length} lançamento${
-            transactions.length === 1 ? '' : 's'
-          } carregado${transactions.length === 1 ? '' : 's'}`}
-          icon={Wallet}
-          loading={transactionsLoading}
+          title="Gasto do mês"
+          value={formatCurrency(monthlyExpenses)}
+          description={monthlyExpensesDescription}
+          descriptionClassName={
+            monthlyExpensesTone === 'danger'
+              ? 'text-danger-text font-medium'
+              : monthlyExpensesTone === 'success'
+                ? 'text-success-text font-medium'
+                : undefined
+          }
+          icon={monthlyExpensesIcon}
+          loading={monthlyCategoryExpensesLoading}
+          tone={monthlyExpensesTone}
         />
       </section>
 
@@ -280,34 +392,47 @@ export function DashboardDesktopView({
 
 function SummaryCard({
   description,
+  descriptionClassName,
   icon: Icon,
   loading = false,
   tone = 'default',
   title,
   value,
+  valueClassName,
 }: SummaryCardProps) {
   return (
     <article className="min-h-[8.5rem] rounded-2xl border border-app-border bg-app-surface/75 p-4 shadow-lg shadow-black/15">
       <div className="flex items-start gap-3">
         <span
           className={cn(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-icon text-brand-400',
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-surface text-neutral-text',
             tone === 'danger' && 'bg-danger-surface text-danger-text',
+            tone === 'warning' && 'bg-warning-surface text-warning-text',
             tone === 'success' && 'bg-success-surface text-success-text',
           )}
         >
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-app-text">{title}</p>
           {loading ? (
             <div className="mt-4 h-7 w-32 animate-pulse rounded-full bg-app-elevated" />
           ) : (
-            <strong className="mt-4 block truncate text-2xl font-bold leading-none text-app-text">
+            <strong
+              className={cn(
+                'currency-kpi mt-4 block font-bold text-app-text',
+                valueClassName,
+              )}
+            >
               {value}
             </strong>
           )}
-          <p className="mt-3 line-clamp-2 text-xs leading-5 text-app-muted">
+          <p
+            className={cn(
+              'mt-3 line-clamp-2 text-xs leading-5 text-app-muted',
+              descriptionClassName,
+            )}
+          >
             {description}
           </p>
         </div>
@@ -436,8 +561,8 @@ function RecentTransactionsDesktopTable({
                     </td>
                     <td
                       className={cn(
-                        'whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums',
-                        isIncome ? 'text-brand-400' : 'text-red-500',
+                        'currency-value px-4 py-3 text-right font-semibold',
+                        isIncome ? 'text-success-text' : 'text-danger-text',
                       )}
                     >
                       {formatSignedCurrency(transaction.amount, formatCurrency)}
@@ -451,7 +576,7 @@ function RecentTransactionsDesktopTable({
           <EmptyState
             icon={<Receipt aria-hidden="true" className="h-5 w-5" />}
             title="Nenhuma movimentação ainda"
-            description="Registre sua primeira compra para começar."
+            description="Registre seu primeiro lançamento para começar."
           />
         )}
       </div>

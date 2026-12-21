@@ -49,6 +49,7 @@ import {
   getInvoiceClosingDateLabel,
   getInvoiceDueDateLabel,
 } from '@/utils/invoiceCycle';
+import { getFallbackCategoryColor } from '@/utils/monthlyCategoryChart';
 
 const InvoicesDesktopView = lazy(() =>
   import('./InvoicesDesktopView').then((module) => ({
@@ -66,6 +67,7 @@ type InvoiceCategoryBreakdown = {
   name: string;
   amount: number;
   percentage: number;
+  color: string;
 };
 
 const defaultColor = '#22c55e';
@@ -182,7 +184,7 @@ function buildCategoryBreakdown(
 ): InvoiceCategoryBreakdown[] {
   const groupedCategories = new Map<
     string,
-    { id: string; name: string; amount: number }
+    { id: string; name: string; amount: number; color: string | null }
   >();
 
   items.forEach((item) => {
@@ -192,6 +194,7 @@ function buildCategoryBreakdown(
       id: item.category.id,
       name: item.category.name,
       amount: (currentCategory?.amount ?? 0) + item.amount,
+      color: currentCategory?.color ?? item.category.color ?? null,
     });
   });
 
@@ -201,18 +204,26 @@ function buildCategoryBreakdown(
   const visibleCategories = sortedCategories.slice(0, 5);
   const remainingCategories = sortedCategories.slice(5);
 
+  const resolvedCategories = visibleCategories.map((category, index) => ({
+    id: category.id,
+    name: category.name,
+    amount: category.amount,
+    color: category.color || getFallbackCategoryColor(index),
+  }));
+
   if (remainingCategories.length > 0) {
-    visibleCategories.push({
+    resolvedCategories.push({
       id: 'other-categories',
       name: 'Outras',
       amount: remainingCategories.reduce(
         (sum, category) => sum + category.amount,
         0,
       ),
+      color: '#64748b',
     });
   }
 
-  return visibleCategories.map((category) => ({
+  return resolvedCategories.map((category) => ({
     ...category,
     percentage: total > 0 ? (category.amount / total) * 100 : 0,
   }));

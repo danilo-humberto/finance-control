@@ -54,6 +54,7 @@ export type PurchaseInvoiceOption = {
 type PurchaseDetailsCardProps = {
   cards: PurchaseCardOption[];
   categories: PurchaseCategoryOption[];
+  compact?: boolean;
   subcategories?: PurchaseCategoryOption[];
   invoices: PurchaseInvoiceOption[];
   paymentMethod: PaymentMethod;
@@ -105,6 +106,7 @@ const iconByName: Record<string, LucideIcon> = {
 export function PurchaseDetailsCard({
   cards,
   categories,
+  compact = false,
   subcategories,
   invoices,
   paymentMethod,
@@ -154,8 +156,10 @@ export function PurchaseDetailsCard({
   );
   const CategoryIcon = getCategoryIcon(selectedCategory?.icon);
 
+  const hasSubcategories = Boolean(subcategories && subcategories.length > 0);
+
   return (
-    <section className="space-y-2" aria-labelledby="purchase-details-title">
+    <section className="space-y-1.5" aria-labelledby="purchase-details-title">
       <h2
         id="purchase-details-title"
         className="text-[0.94rem] font-semibold leading-tight"
@@ -163,7 +167,12 @@ export function PurchaseDetailsCard({
         Detalhes
       </h2>
 
-      <div className="space-y-2.5 rounded-2xl border border-app-border bg-app-surface/75 p-2.5 shadow-lg shadow-black/15">
+      <div
+        className={cn(
+          'rounded-2xl border border-app-border bg-app-surface/75 p-2.5 shadow-lg shadow-black/15',
+          compact ? 'space-y-2' : 'space-y-2.5',
+        )}
+      >
         <div className="space-y-1.5">
           <Label className="block text-[0.72rem] font-medium leading-none text-app-muted">
             Tipo de lançamento
@@ -198,111 +207,115 @@ export function PurchaseDetailsCard({
           </div>
         </div>
 
-        <PurchaseSelectRow
-          label="Meio de pagamento"
-          value={paymentMethod}
-          placeholder="Selecione o meio"
-          options={paymentMethodOptions}
-          leading={
-            isCreditCard ? (
-              <CreditCard aria-hidden="true" className="h-4 w-4 text-neutral-text" />
-            ) : (
-              <Wallet aria-hidden="true" className="h-4 w-4 text-neutral-text" />
-            )
-          }
-          onChange={(value) => onPaymentMethodChange(value as PaymentMethod)}
-        />
-
-        {isCreditCard ? (
+        <div className={cn(compact && isCreditCard && 'grid grid-cols-2 gap-2.5')}>
           <PurchaseSelectRow
-            label="Cartão"
-            value={selectedCardId}
-            placeholder={loadingCards ? 'Carregando cartões...' : 'Selecione um cartão'}
-            options={cards.map((card) => ({
-              id: card.id,
-              label: card.name,
-            }))}
+            label="Meio de pagamento"
+            value={paymentMethod}
+            placeholder="Selecione o meio"
+            options={paymentMethodOptions}
             leading={
-              selectedCard ? (
-                <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                  style={{ backgroundColor: selectedCard.color }}
-                  aria-hidden="true"
-                >
-                  {selectedCard.logo}
-                </span>
-              ) : (
+              isCreditCard ? (
                 <CreditCard aria-hidden="true" className="h-4 w-4 text-neutral-text" />
+              ) : (
+                <Wallet aria-hidden="true" className="h-4 w-4 text-neutral-text" />
               )
             }
-            helper={
-              errorCards ||
-              (!loadingCards && cards.length === 0
-                ? 'Cadastre um cartão ativo antes de registrar uma compra no crédito.'
-                : null)
-            }
-            disabled={loadingCards || cards.length === 0}
-            onChange={onCardChange}
+            onChange={(value) => onPaymentMethodChange(value as PaymentMethod)}
           />
-        ) : null}
 
-        <PurchaseSelectRow
-          label="Categoria"
-          value={selectedCategoryId}
-          placeholder={
-            loadingCategories
-              ? 'Carregando categorias...'
-              : 'Selecione uma categoria'
-          }
-          options={categories.map((category) => ({
-            id: category.id,
-            label: category.name,
-          }))}
-          leading={
-            <CategoryIcon
-              aria-hidden="true"
-              className="h-4 w-4"
-              style={{ color: selectedCategory?.color || defaultColor }}
+          {isCreditCard ? (
+            <PurchaseSelectRow
+              label="Cartão"
+              value={selectedCardId}
+              placeholder={loadingCards ? 'Carregando cartões...' : 'Selecione um cartão'}
+              options={cards.map((card) => ({
+                id: card.id,
+                label: card.name,
+              }))}
+              leading={
+                selectedCard ? (
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                    style={{ backgroundColor: selectedCard.color }}
+                    aria-hidden="true"
+                  >
+                    {selectedCard.logo}
+                  </span>
+                ) : (
+                  <CreditCard aria-hidden="true" className="h-4 w-4 text-neutral-text" />
+                )
+              }
+              helper={
+                errorCards ||
+                (!loadingCards && cards.length === 0
+                  ? 'Cadastre um cartão ativo antes de registrar uma compra no crédito.'
+                  : null)
+              }
+              disabled={loadingCards || cards.length === 0}
+              onChange={onCardChange}
             />
-          }
-          helper={
-            errorCategories ||
-            (!loadingCategories && categories.length === 0
-              ? 'Cadastre uma categoria antes de registrar uma compra.'
-              : null)
-          }
-          disabled={loadingCategories || categories.length === 0}
-          onChange={onCategoryChange}
-        />
+          ) : null}
+        </div>
 
-        {subcategories && subcategories.length > 0 ? (
+        <div className={cn(compact && hasSubcategories && 'grid grid-cols-2 gap-2.5')}>
           <PurchaseSelectRow
-            label="Subcategoria (opcional)"
-            value={selectedSubcategoryId || ''}
-            placeholder="Nenhuma (apenas categoria principal)"
-            options={[
-              { id: '', label: 'Nenhuma (apenas categoria principal)' },
-              ...subcategories.map((sub) => ({
-                id: sub.id,
-                label: sub.name,
-              })),
-            ]}
+            label="Categoria"
+            value={selectedCategoryId}
+            placeholder={
+              loadingCategories
+                ? 'Carregando categorias...'
+                : 'Selecione uma categoria'
+            }
+            options={categories.map((category) => ({
+              id: category.id,
+              label: category.name,
+            }))}
             leading={
-              <Tag
+              <CategoryIcon
                 aria-hidden="true"
                 className="h-4 w-4"
-                style={{
-                  color:
-                    selectedSubcategory?.color ||
-                    selectedCategory?.color ||
-                    defaultColor,
-                }}
+                style={{ color: selectedCategory?.color || defaultColor }}
               />
             }
-            disabled={loadingCategories}
-            onChange={onSubcategoryChange ?? (() => {})}
+            helper={
+              errorCategories ||
+              (!loadingCategories && categories.length === 0
+                ? 'Cadastre uma categoria antes de registrar um lançamento.'
+                : null)
+            }
+            disabled={loadingCategories || categories.length === 0}
+            onChange={onCategoryChange}
           />
-        ) : null}
+
+          {hasSubcategories && subcategories ? (
+            <PurchaseSelectRow
+              label="Subcategoria (opcional)"
+              value={selectedSubcategoryId || ''}
+              placeholder="Nenhuma (apenas categoria principal)"
+              options={[
+                { id: '', label: 'Nenhuma (apenas categoria principal)' },
+                ...subcategories.map((sub) => ({
+                  id: sub.id,
+                  label: sub.name,
+                })),
+              ]}
+              leading={
+                <Tag
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  style={{
+                    color:
+                      selectedSubcategory?.color ||
+                      selectedCategory?.color ||
+                      defaultColor,
+                  }}
+                />
+              }
+              disabled={loadingCategories}
+              onChange={onSubcategoryChange ?? (() => {})}
+            />
+          ) : null}
+        </div>
 
         {isCreditCard ? (
           <PurchaseSelectRow

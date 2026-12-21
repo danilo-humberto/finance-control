@@ -9,6 +9,20 @@ export const ALL_SUBCATEGORIES_FILTER = '__all__';
 export const GROUP_BY_SUBCATEGORIES_FILTER = '__group_subcategories__';
 export const NO_SUBCATEGORY_FILTER = '__none__';
 export const DEFAULT_CHART_BAR_COLOR = '#31d667';
+export const FALLBACK_CATEGORY_COLORS = [
+  '#3b82f6',
+  '#8b5cf6',
+  '#f59e0b',
+  '#ec4899',
+  '#14b8a6',
+  '#f97316',
+  '#06b6d4',
+  '#22c55e',
+] as const;
+
+export function getFallbackCategoryColor(index: number) {
+  return FALLBACK_CATEGORY_COLORS[index % FALLBACK_CATEGORY_COLORS.length];
+}
 
 const MONTH_NAMES_PT_BR = [
   'Janeiro',
@@ -80,7 +94,7 @@ export function formatMonthYearLabel(month: number, year: number) {
   return `${monthName} de ${year}`;
 }
 
-function truncateLabel(value: string, maxLength = 18) {
+function truncateLabel(value: string, maxLength = 24) {
   if (value.length <= maxLength) {
     return value;
   }
@@ -253,14 +267,14 @@ export function buildMonthlyCategoryChartState(
   }
 
   // Case 1: Default view — all parent categories in the month
-  const bars: MonthlyChartBarItem[] = categories.map((category) => ({
+  const bars: MonthlyChartBarItem[] = categories.map((category, index) => ({
     key: category.id,
     name: truncateLabel(category.name),
     fullName: category.name,
     amount: category.amount,
     percentage: category.percentage,
     percentageOfMonth: category.percentage,
-    color: category.color || DEFAULT_CHART_BAR_COLOR,
+    color: category.color || getFallbackCategoryColor(index),
     categoryId: category.id,
     categoryName: category.name,
     clickableCategoryId: category.id,

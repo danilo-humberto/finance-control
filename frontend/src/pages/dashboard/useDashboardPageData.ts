@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/hooks/useAuth';
 import { useDashboardSummaryQuery } from '@/hooks/useDashboardQuery';
 import { getApiErrorMessage } from '@/utils/apiError';
-import { getCurrentMonthYear } from '@/utils/invoiceCycle';
+import {
+  addMonthsToMonthYear,
+  getCurrentMonthYear,
+} from '@/utils/invoiceCycle';
 
 type UseDashboardPageDataOptions = {
   enableCategoryExpenses?: boolean;
@@ -15,13 +18,33 @@ export function useDashboardPageData(
 ) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const fallbackMonthYear = useMemo(() => getCurrentMonthYear(), []);
-  const summaryQuery = useDashboardSummaryQuery();
+  const initialMonthYear = useMemo(() => getCurrentMonthYear(), []);
+  const [selectedMonthYear, setSelectedMonthYear] = useState(initialMonthYear);
+  const summaryQuery = useDashboardSummaryQuery(
+    selectedMonthYear.month,
+    selectedMonthYear.year,
+  );
 
   const summary = summaryQuery.data ?? null;
   const currentMonthYear = summary
     ? { month: summary.month, year: summary.year }
-    : fallbackMonthYear;
+    : selectedMonthYear;
+  const isCurrentMonth =
+    selectedMonthYear.month === initialMonthYear.month &&
+    selectedMonthYear.year === initialMonthYear.year;
+
+  const onPreviousMonth = useCallback(() => {
+    setSelectedMonthYear((current) => addMonthsToMonthYear(current, -1));
+  }, []);
+
+  const onNextMonth = useCallback(() => {
+    setSelectedMonthYear((current) => addMonthsToMonthYear(current, 1));
+  }, []);
+
+  const onResetCurrentMonth = useCallback(() => {
+    setSelectedMonthYear(initialMonthYear);
+  }, [initialMonthYear]);
+
   const summaryError = summaryQuery.isError
     ? getApiErrorMessage(summaryQuery.error, {
         unauthorizedMessage:
@@ -31,6 +54,7 @@ export function useDashboardPageData(
 
   return {
     currentMonthYear,
+    isCurrentMonth,
     kpis: summary?.kpis ?? null,
     invoices: summary?.currentInvoices ?? [],
     invoiceError: summaryError,
@@ -40,10 +64,14 @@ export function useDashboardPageData(
     monthlyCategoryExpensesLoading: summaryQuery.isPending,
     onAddCard: () => navigate('/credit-cards'),
     onNewPurchase: () => navigate('/transactions/new'),
+    onNextMonth,
+    onPreviousMonth,
+    onResetCurrentMonth,
     onRetryInvoices: () => void summaryQuery.refetch(),
     onRetryMonthlyCategoryExpenses: () => void summaryQuery.refetch(),
     onRetryTransactions: () => void summaryQuery.refetch(),
     photoUrl: user?.photoURL,
+    selectedMonthYear,
     transactions: summary?.recentTransactions ?? [],
     transactionsError: summaryError,
     transactionsLoading: summaryQuery.isPending,

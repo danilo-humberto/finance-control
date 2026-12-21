@@ -59,6 +59,7 @@ type InvoiceCategoryBreakdown = {
   name: string;
   amount: number;
   percentage: number;
+  color: string;
 };
 
 type FeedbackMessage = {
@@ -226,7 +227,7 @@ export function InvoicesDesktopView({
             leftIcon={<Plus aria-hidden="true" className="h-5 w-5" />}
             className="h-11 shrink-0 rounded-xl px-5"
           >
-            Nova compra
+            Novo lançamento
           </Button>
         </div>
       </header>
@@ -403,7 +404,7 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
     : 'Limite não informado';
 
   return (
-    <article className="rounded-2xl border border-app-border bg-app-surface/60 p-6 shadow-lg shadow-black/15 xl:col-span-5">
+    <article className="rounded-2xl border border-app-border bg-app-surface/60 p-5 shadow-lg shadow-black/15 xl:col-span-5 2xl:p-6">
       <div className="flex items-center gap-3">
         <span
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow-lg shadow-black/20"
@@ -427,24 +428,25 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)_10rem] items-center gap-5">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3 2xl:mt-6 2xl:grid-cols-[minmax(0,1fr)_9.5rem] 2xl:gap-5">
         <div className="min-w-0">
           <p className="text-sm text-app-muted">Total da fatura</p>
-          <strong className="currency-hero mt-2 block font-bold text-app-text">
+          <strong className="currency-kpi mt-2 block font-bold text-app-text">
             {formatCurrency(invoice.total)}
           </strong>
-          <p
-            className={cn(
-              'mt-3 text-sm font-semibold tabular-nums',
-              hasLimit ? limitTone.textClass : 'text-app-muted',
-            )}
-          >
-            {usageLabel}
-          </p>
+          {invoice.status === 'PAID' ? (
+            <p className="mt-2 text-xs font-medium text-success-text">
+              Quitada integralmente
+            </p>
+          ) : invoice.paidAmount > 0 ? (
+            <p className="currency-value mt-2 text-xs text-app-muted">
+              Em aberto: {formatCurrency(invoice.openAmount)}
+            </p>
+          ) : null}
         </div>
 
         <div
-          className="relative h-40 w-40"
+          className="relative h-32 w-32 justify-self-end 2xl:h-36 2xl:w-36"
           role="img"
           aria-label={
             hasLimit
@@ -465,7 +467,8 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
                 startAngle={90}
                 endAngle={-270}
                 stroke="none"
-                isAnimationActive="auto"
+                isAnimationActive
+                animationDuration={240}
               >
                 {chartData.map((entry) => (
                   <Cell key={entry.name} fill={entry.color} />
@@ -476,13 +479,13 @@ function InvoiceUsagePanel({ invoice }: { invoice: InvoiceSummaryData }) {
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
             <strong
               className={cn(
-                'text-2xl font-bold text-app-text',
+                'text-xl font-bold tabular-nums text-app-text 2xl:text-2xl',
                 exceeded && 'text-danger-text',
               )}
             >
               {hasLimit ? `${Math.max(invoice.usedPercentage, 0)}%` : '-'}
             </strong>
-            <span className="mt-1 text-[0.7rem] text-app-muted">
+            <span className="mt-0.5 text-[0.68rem] text-app-muted">
               {hasLimit ? 'utilizado' : 'sem limite'}
             </span>
           </div>
@@ -530,7 +533,7 @@ function SummaryDetail({
       <dt className="text-xs text-app-muted">{label}</dt>
       <dd
         className={cn(
-          'mt-1 truncate text-sm font-semibold text-app-text',
+          'currency-value mt-1 text-sm font-semibold text-app-text',
           danger && 'text-danger-text',
         )}
       >
@@ -617,7 +620,7 @@ function CategoryBreakdownPanel({
                   dataKey="name"
                   axisLine={false}
                   tickLine={false}
-                  width={88}
+                  width={132}
                   tick={{
                     fill: 'rgb(var(--color-text-secondary))',
                     fontSize: 12,
@@ -639,11 +642,14 @@ function CategoryBreakdownPanel({
                 />
                 <Bar
                   dataKey="amount"
-                  fill="#31d667"
                   maxBarSize={18}
                   radius={[0, 6, 6, 0]}
-                  isAnimationActive="auto"
+                  isAnimationActive
+                  animationDuration={240}
                 >
+                  {categories.map((entry) => (
+                    <Cell key={entry.id} fill={entry.color} />
+                  ))}
                   <LabelList content={renderCategoryLabel} />
                 </Bar>
               </BarChart>
@@ -721,7 +727,7 @@ function InvoiceItemsTable({
           </p>
         </div>
 
-        <p className="shrink-0 text-sm text-app-muted">
+        <p className="currency-value shrink-0 text-sm text-app-muted">
           {categoryFilterActive ? 'Subtotal' : 'Total'}:{' '}
           <strong className="text-app-text">
             {formatCurrency(filteredTotal)}
@@ -803,7 +809,7 @@ function InvoiceItemsTable({
                       </Badge>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-app-text">
+                  <td className="currency-value px-4 py-3 text-right font-semibold text-app-text">
                     {formatCurrency(item.amount)}
                   </td>
                   <td className="px-3 py-3 text-right">
@@ -835,7 +841,7 @@ function InvoiceItemsTable({
           action={
             categoryFilterActive ? undefined : (
               <Button type="button" size="sm" onClick={onNewPurchase}>
-                Nova compra
+                Novo lançamento
               </Button>
             )
           }

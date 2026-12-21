@@ -21,6 +21,7 @@ const PurchaseDesktopDatePicker = lazy(() =>
 );
 
 type PurchaseInfoCardProps = {
+  compact?: boolean;
   description: string;
   amount: string;
   purchaseDate: string;
@@ -31,6 +32,7 @@ type PurchaseInfoCardProps = {
 };
 
 export function PurchaseInfoCard({
+  compact = false,
   description,
   amount,
   purchaseDate,
@@ -42,82 +44,114 @@ export function PurchaseInfoCard({
   const { formatCurrency, formatDateLabel, preferences } = usePreferences();
   const formattedPurchaseDate = formatDateLabel(formatIsoDateToBr(purchaseDate));
 
+  const dateControl = useDesktopControls ? (
+    <Suspense
+      fallback={
+        <PurchaseDateControlFallback formattedValue={formattedPurchaseDate} />
+      }
+    >
+      <PurchaseDesktopDatePicker
+        value={purchaseDate}
+        formattedValue={formattedPurchaseDate}
+        onChange={onPurchaseDateChange}
+      />
+    </Suspense>
+  ) : (
+    <label
+      htmlFor="purchase-date"
+      className="relative flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-app-border bg-app-bg/35 px-3 text-left text-[0.8rem] font-semibold text-app-text transition-colors hover:bg-app-elevated focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500"
+    >
+      <CalendarDays
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-brand-400"
+      />
+      <span className="min-w-0 flex-1 truncate">{formattedPurchaseDate}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-app-muted"
+      />
+      <input
+        id="purchase-date"
+        type="date"
+        value={purchaseDate}
+        aria-label="Data do lançamento"
+        onChange={(event) => onPurchaseDateChange(event.target.value)}
+        className="absolute inset-0 cursor-pointer opacity-0"
+      />
+    </label>
+  );
+
   return (
-    <section className="space-y-2" aria-labelledby="purchase-info-title">
+    <section className="space-y-1.5" aria-labelledby="purchase-info-title">
       <h2
         id="purchase-info-title"
         className="text-[0.94rem] font-semibold leading-tight"
       >
-        Informações da compra
+        Informações do lançamento
       </h2>
 
       <div className="overflow-hidden rounded-2xl border border-app-border bg-app-surface/75 shadow-lg shadow-black/15">
-        <div className="space-y-4 p-2.5">
-          <PurchaseTextField
-            id="purchase-description"
-            label="Descrição"
-            value={description}
-            placeholder="Ex.: Mercado Extra"
-            icon={<Diamond aria-hidden="true" className="h-4 w-4" />}
-            onChange={onDescriptionChange}
-          />
+        {compact ? (
+          <div className="space-y-2.5 p-2.5">
+            <PurchaseTextField
+              id="purchase-description"
+              label="Descrição"
+              value={description}
+              placeholder="Ex.: Mercado Extra"
+              icon={<Diamond aria-hidden="true" className="h-4 w-4" />}
+              onChange={onDescriptionChange}
+            />
 
-          <PurchaseTextField
-            id="purchase-amount"
-            label={`Valor (${preferences.currency})`}
-            value={amount}
-            placeholder={formatCurrency(0)}
-            inputMode="numeric"
-            icon={<CircleDollarSign aria-hidden="true" className="h-4 w-4" />}
-            onChange={onAmountChange}
-          />
-        </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <PurchaseTextField
+                id="purchase-amount"
+                label={`Valor (${preferences.currency})`}
+                value={amount}
+                placeholder={formatCurrency(0)}
+                inputMode="numeric"
+                icon={<CircleDollarSign aria-hidden="true" className="h-4 w-4" />}
+                onChange={onAmountChange}
+              />
 
-        <div className="border-t border-app-border p-2.5">
-          <Label className="mb-1.5 block text-[0.72rem] font-medium leading-none text-app-muted">
-            Data da compra
-          </Label>
-          {useDesktopControls ? (
-            <Suspense
-              fallback={
-                <PurchaseDateControlFallback
-                  formattedValue={formattedPurchaseDate}
-                />
-              }
-            >
-              <PurchaseDesktopDatePicker
-                value={purchaseDate}
-                formattedValue={formattedPurchaseDate}
-                onChange={onPurchaseDateChange}
+              <div className="min-w-0 space-y-1.5">
+                <Label className="block text-[0.72rem] font-medium leading-none text-app-muted">
+                  Data
+                </Label>
+                {dateControl}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-4 p-2.5">
+              <PurchaseTextField
+                id="purchase-description"
+                label="Descrição"
+                value={description}
+                placeholder="Ex.: Mercado Extra"
+                icon={<Diamond aria-hidden="true" className="h-4 w-4" />}
+                onChange={onDescriptionChange}
               />
-            </Suspense>
-          ) : (
-            <label
-              htmlFor="purchase-date"
-              className="relative flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-app-border bg-app-bg/35 px-3 text-left text-[0.8rem] font-semibold text-app-text transition-colors hover:bg-app-elevated focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500"
-            >
-              <CalendarDays
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-brand-400"
+
+              <PurchaseTextField
+                id="purchase-amount"
+                label={`Valor (${preferences.currency})`}
+                value={amount}
+                placeholder={formatCurrency(0)}
+                inputMode="numeric"
+                icon={<CircleDollarSign aria-hidden="true" className="h-4 w-4" />}
+                onChange={onAmountChange}
               />
-              <span className="min-w-0 flex-1 truncate">
-                {formattedPurchaseDate}
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-app-muted"
-              />
-              <input
-                id="purchase-date"
-                type="date"
-                value={purchaseDate}
-                aria-label="Data da compra"
-                onChange={(event) => onPurchaseDateChange(event.target.value)}
-                className="absolute inset-0 cursor-pointer opacity-0"
-              />
-            </label>
-          )}
-        </div>
+            </div>
+
+            <div className="border-t border-app-border p-2.5">
+              <Label className="mb-1.5 block text-[0.72rem] font-medium leading-none text-app-muted">
+                Data do lançamento
+              </Label>
+              {dateControl}
+            </div>
+          </>
+        )}
       </div>
     </section>
   );

@@ -230,6 +230,7 @@ function toListItem(transaction: Transaction): TransactionListItemData {
     categoryIcon: transaction.category?.icon,
     categoryColor: transaction.category?.color,
     paymentLabel: getPaymentLabel(transaction),
+    paymentMethod: transaction.paymentMethod,
     amount: Math.abs(transaction.amount),
     transactionType: transaction.transactionType,
     timeLabel: getTimeLabel(transaction),

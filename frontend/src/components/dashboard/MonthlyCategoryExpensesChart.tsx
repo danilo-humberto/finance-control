@@ -322,7 +322,7 @@ export function MonthlyCategoryExpensesChart({
                   accessibilityLayer
                   data={chartState.bars}
                   layout="vertical"
-                  margin={{ top: 4, right: 176, bottom: 4, left: 4 }}
+                  margin={{ top: 4, right: 168, bottom: 4, left: 4 }}
                 >
                   <XAxis type="number" hide domain={[0, 'dataMax']} />
                   <YAxis
@@ -330,7 +330,7 @@ export function MonthlyCategoryExpensesChart({
                     dataKey="name"
                     axisLine={false}
                     tickLine={false}
-                    width={118}
+                    width={160}
                     tick={{
                       fill: 'rgb(var(--color-text-secondary))',
                       fontSize: 12,
@@ -349,7 +349,8 @@ export function MonthlyCategoryExpensesChart({
                     dataKey="amount"
                     maxBarSize={20}
                     radius={[0, 6, 6, 0]}
-                    isAnimationActive="auto"
+                    isAnimationActive
+                    animationDuration={240}
                     className={cn(isCategoryClickable && 'cursor-pointer')}
                     onClick={(_barData, index) => handleBarSelect(index)}
                   >

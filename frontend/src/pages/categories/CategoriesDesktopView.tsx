@@ -25,7 +25,7 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 
 import { AuthMessage } from "@/components/auth/AuthMessage";
 import { Button } from "@/components/ui/Button";
@@ -430,9 +430,30 @@ function CategoryTableRowGroup({
   const Icon = getCategoryIcon(category.icon);
   const isIncome = category.type === "INCOME";
 
+  function handleRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>) {
+    if (!hasSubcategories || event.target !== event.currentTarget) {
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onToggleExpand();
+    }
+  }
+
   return (
     <>
-      <tr className="border-t border-app-border transition-colors hover:bg-app-elevated/35">
+      <tr
+        onClick={hasSubcategories ? onToggleExpand : undefined}
+        onKeyDown={handleRowKeyDown}
+        tabIndex={hasSubcategories ? 0 : undefined}
+        aria-expanded={hasSubcategories ? isExpanded : undefined}
+        className={cn(
+          "border-t border-app-border transition-colors hover:bg-app-elevated/35",
+          hasSubcategories &&
+            "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500",
+        )}
+      >
         <td className="px-5 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span
@@ -452,7 +473,11 @@ function CategoryTableRowGroup({
                 {hasSubcategories && (
                   <button
                     type="button"
-                    onClick={onToggleExpand}
+                    aria-expanded={isExpanded}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleExpand();
+                    }}
                     className="inline-flex items-center gap-1 rounded-full border border-app-border/80 bg-app-bg/50 px-2 py-0.5 text-[0.68rem] font-medium text-app-muted hover:bg-app-elevated hover:text-app-text"
                   >
                     <span>
@@ -488,7 +513,10 @@ function CategoryTableRowGroup({
               type="button"
               aria-label={`Adicionar subcategoria em ${category.name}`}
               title="Adicionar subcategoria"
-              onClick={() => onAddSubcategory(category.source)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddSubcategory(category.source);
+              }}
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-app-border bg-app-bg/35 text-app-muted transition-colors hover:bg-app-elevated hover:text-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Plus aria-hidden="true" className="h-4 w-4" />
@@ -497,7 +525,10 @@ function CategoryTableRowGroup({
               type="button"
               aria-label={`Editar categoria ${category.name}`}
               title="Editar categoria"
-              onClick={() => onEditCategory(category.source)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onEditCategory(category.source);
+              }}
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-app-border bg-app-bg/35 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Edit3 aria-hidden="true" className="h-4 w-4" />
@@ -506,7 +537,10 @@ function CategoryTableRowGroup({
               type="button"
               aria-label={`Excluir categoria ${category.name}`}
               title="Excluir categoria"
-              onClick={() => onDeleteCategory(category.source)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDeleteCategory(category.source);
+              }}
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-danger-border bg-transparent text-red-400 transition-colors hover:bg-danger-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
             >
               <Trash2 aria-hidden="true" className="h-4 w-4" />

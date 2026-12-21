@@ -1,13 +1,17 @@
 import {
+  Banknote,
   CalendarDays,
   CheckCircle2,
   CreditCard,
   Edit3,
+  Landmark,
   LoaderCircle,
   Plus,
+  QrCode,
   Repeat,
   Search,
   Trash2,
+  Wallet,
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
@@ -20,6 +24,35 @@ import { Input } from '@/components/ui/Input';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
 import { type RecurringTransaction } from '@/types/recurring-transaction';
+import { type PaymentMethod } from '@/types/transaction';
+
+const paymentMethodLabels: Record<PaymentMethod, string> = {
+  CREDIT_CARD: 'Cartão',
+  DEBIT: 'Débito',
+  CASH: 'Dinheiro',
+  PIX: 'Pix',
+  OTHER: 'Outro',
+};
+
+function getPaymentMethodIcon(method: PaymentMethod): LucideIcon {
+  if (method === 'CREDIT_CARD') {
+    return CreditCard;
+  }
+
+  if (method === 'PIX') {
+    return QrCode;
+  }
+
+  if (method === 'CASH') {
+    return Banknote;
+  }
+
+  if (method === 'DEBIT') {
+    return Landmark;
+  }
+
+  return Wallet;
+}
 import {
   type RecurringStatusFilter,
   type RecurringSummaryData,
@@ -74,7 +107,7 @@ function DesktopSummaryCard({
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
       </div>
-      <p className="mt-2 text-2xl font-bold tracking-tight text-app-text">
+      <p className="currency-kpi mt-2 font-bold tracking-tight text-app-text">
         {value}
       </p>
       <p className="mt-1 text-xs text-app-muted">{description}</p>
@@ -122,7 +155,7 @@ export function RecurringDesktopView({
           leftIcon={<Plus aria-hidden="true" className="h-5 w-5" />}
           className="h-11 shrink-0 rounded-xl px-5"
         >
-          Nova compra
+          Nova recorrência
         </Button>
       </header>
 
@@ -209,23 +242,19 @@ export function RecurringDesktopView({
         />
       ) : items.length > 0 ? (
         <div className="overflow-x-auto rounded-2xl border border-app-border bg-app-surface/45 shadow-lg shadow-black/10">
-          <table className="w-full min-w-[56rem] table-fixed text-left text-sm">
-            <colgroup>
-              <col className="w-[30%]" />
-              <col className="w-[18%]" />
-              <col className="w-[18%]" />
-              <col className="w-[12%]" />
-              <col className="w-[120px]" />
-              <col className="w-[185px]" />
-            </colgroup>
+          <table className="w-full table-auto text-left text-sm">
             <thead className="bg-app-elevated/40 text-xs text-app-muted">
               <tr>
                 <th className="px-4 py-3 font-semibold">Assinatura</th>
                 <th className="px-4 py-3 font-semibold">Categoria</th>
                 <th className="px-4 py-3 font-semibold">Pagamento</th>
-                <th className="px-4 py-3 font-semibold">Cobrança</th>
-                <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Valor</th>
-                <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                  Cobrança
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">
+                  Valor
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">
                   <span className="sr-only">Ações</span>
                 </th>
               </tr>
@@ -234,14 +263,17 @@ export function RecurringDesktopView({
               {items.map((item) => {
                 const paymentLabel =
                   item.creditCard?.name ??
-                  (item.paymentMethod === 'CREDIT_CARD' ? 'Cartão' : item.paymentMethod);
+                  paymentMethodLabels[item.paymentMethod] ??
+                  item.paymentMethod;
+                const PaymentIcon = getPaymentMethodIcon(item.paymentMethod);
+
                 return (
                   <tr
                     key={item.id}
                     className="border-t border-app-border transition-colors hover:bg-app-elevated/30"
                   >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
+                    <td className="max-w-[16rem] px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <TransactionCategoryIcon
                           color={item.category?.color}
                           icon={item.category?.icon}
@@ -263,28 +295,34 @@ export function RecurringDesktopView({
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 text-app-muted">
-                      <span className="truncate">
+                    <td className="max-w-[13rem] px-4 py-3 text-app-muted">
+                      <span className="block truncate">
                         {item.category?.name ?? 'Geral'}
                         {item.subcategory?.name ? ` › ${item.subcategory.name}` : ''}
                       </span>
                     </td>
 
-                    <td className="px-4 py-3 text-app-muted">
-                      <span className="inline-flex items-center gap-1.5">
-                        <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0 text-app-muted" />
+                    <td className="max-w-[11rem] px-4 py-3 text-app-muted">
+                      <span className="inline-flex max-w-full items-center gap-1.5">
+                        <PaymentIcon
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0 text-app-muted"
+                        />
                         <span className="truncate">{paymentLabel}</span>
                       </span>
                     </td>
 
-                    <td className="px-4 py-3 text-app-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-app-muted" />
-                        Dia {item.billingDay}
+                    <td className="whitespace-nowrap px-4 py-3 text-app-muted">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <CalendarDays
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0 text-app-muted"
+                        />
+                        <span>Dia {item.billingDay}</span>
                       </span>
                     </td>
 
-                    <td className="px-4 py-3 text-right font-semibold text-app-text whitespace-nowrap">
+                    <td className="currency-value px-4 py-3 text-right font-semibold text-app-text">
                       <div>
                         <span>{formatCurrency(item.amount)}</span>
                         <span className="block text-[0.7rem] font-normal text-app-muted">
@@ -293,14 +331,14 @@ export function RecurringDesktopView({
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           onClick={() => onEditClick(item)}
-                          className="h-8 px-2.5 text-xs text-app-muted hover:bg-app-elevated hover:text-app-text"
+                          className="h-8 shrink-0 px-2.5 text-xs text-app-muted hover:bg-app-elevated hover:text-app-text"
                           leftIcon={<Edit3 aria-hidden="true" className="h-3.5 w-3.5" />}
                         >
                           Editar
@@ -311,7 +349,7 @@ export function RecurringDesktopView({
                           variant="ghost"
                           size="sm"
                           onClick={() => onCancelClick(item)}
-                          className="h-8 px-2.5 text-xs text-red-400 hover:bg-danger-surface hover:text-red-300"
+                          className="h-8 shrink-0 px-2.5 text-xs text-danger-text hover:bg-danger-surface"
                           leftIcon={<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
                         >
                           Excluir

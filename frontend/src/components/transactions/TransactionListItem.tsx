@@ -1,6 +1,9 @@
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
-import { type TransactionType } from '@/types/transaction';
+import {
+  type PaymentMethod,
+  type TransactionType,
+} from '@/types/transaction';
 import {
   BookOpen,
   Car,
@@ -29,6 +32,7 @@ export type TransactionListItemData = {
   categoryIcon?: string | null;
   categoryColor?: string | null;
   paymentLabel: string;
+  paymentMethod?: PaymentMethod;
   amount: number;
   transactionType: TransactionType;
   timeLabel: string;

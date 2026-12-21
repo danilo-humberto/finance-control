@@ -161,7 +161,7 @@ export function NewPurchaseDialogProvider({
       <Dialog open={open} onOpenChange={() => undefined}>
         <DialogContent
           showCloseButton={false}
-          className="flex max-h-[90dvh] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl p-0"
+          className="flex max-h-[94dvh] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl p-0"
           onEscapeKeyDown={(event) => {
             event.preventDefault();
 
@@ -188,15 +188,15 @@ export function NewPurchaseDialogProvider({
             }
           }}
         >
-          <DialogHeader className="relative shrink-0 border-b border-app-border px-6 py-5 pr-16 text-left">
+          <DialogHeader className="relative shrink-0 border-b border-app-border px-5 py-3.5 pr-14 text-left">
             <DialogTitle>
               {discardDialogOpen
                 ? isEditMode
                   ? 'Descartar alterações'
-                  : 'Descartar nova compra'
+                  : 'Descartar novo lançamento'
                 : isEditMode
-                  ? 'Editar compra'
-                  : 'Nova compra'}
+                  ? 'Editar lançamento'
+                  : 'Novo lançamento'}
             </DialogTitle>
             <DialogDescription>
               {discardDialogOpen
@@ -204,8 +204,8 @@ export function NewPurchaseDialogProvider({
                   ? 'As alterações feitas não serão salvas.'
                   : 'Os dados preenchidos serão perdidos.'
                 : isEditMode
-                  ? 'Atualize os dados da compra sem sair da tela atual.'
-                  : 'Registre uma compra sem sair da tela atual.'}
+                  ? 'Atualize os dados do lançamento sem sair da tela atual.'
+                  : 'Registre uma receita ou despesa sem sair da tela atual.'}
             </DialogDescription>
 
             <button
@@ -214,8 +214,8 @@ export function NewPurchaseDialogProvider({
                 discardDialogOpen
                   ? 'Voltar ao formulário'
                   : isEditMode
-                    ? 'Fechar edição de compra'
-                    : 'Fechar nova compra'
+                    ? 'Fechar edição de lançamento'
+                    : 'Fechar novo lançamento'
               }
               disabled={submitting}
               onClick={() => {
@@ -226,7 +226,7 @@ export function NewPurchaseDialogProvider({
 
                 requestClose();
               }}
-              className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-xl text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="absolute right-4 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
