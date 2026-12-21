@@ -9,6 +9,7 @@ export type CategoriesSummaryData = {
 
 type CategoriesSummaryProps = {
   summary: CategoriesSummaryData;
+  loading?: boolean;
 };
 
 type SummaryItem = {
@@ -16,20 +17,23 @@ type SummaryItem = {
   value: number;
   helper: string;
   icon: LucideIcon;
-  tone: 'brand' | 'danger';
+  tone: 'neutral' | 'success' | 'danger';
 };
 
-export function CategoriesSummary({ summary }: CategoriesSummaryProps) {
+export function CategoriesSummary({
+  summary,
+  loading = false,
+}: CategoriesSummaryProps) {
   const items: SummaryItem[] = [
     {
       label: 'Total',
       value: summary.total,
       helper:
         summary.subcategoriesTotal !== undefined && summary.subcategoriesTotal > 0
-          ? `${summary.subcategoriesTotal} subcategorias`
+          ? `${summary.subcategoriesTotal} ${summary.subcategoriesTotal === 1 ? 'subcategoria' : 'subcategorias'}`
           : 'categorias',
       icon: Tags,
-      tone: 'brand',
+      tone: 'neutral',
     },
     {
       label: 'Despesas',
@@ -43,7 +47,7 @@ export function CategoriesSummary({ summary }: CategoriesSummaryProps) {
       value: summary.incomes,
       helper: 'ativas',
       icon: ArrowUp,
-      tone: 'brand',
+      tone: 'success',
     },
   ];
 
@@ -54,7 +58,12 @@ export function CategoriesSummary({ summary }: CategoriesSummaryProps) {
     >
       {items.map((item, index) => {
         const Icon = item.icon;
-        const isDanger = item.tone === 'danger';
+        const iconClass =
+          item.tone === 'danger'
+            ? 'text-danger-text'
+            : item.tone === 'success'
+              ? 'text-success-text'
+              : 'text-neutral-text';
 
         return (
           <article
@@ -66,20 +75,27 @@ export function CategoriesSummary({ summary }: CategoriesSummaryProps) {
             <div className="flex items-center justify-center gap-1.5">
               <Icon
                 aria-hidden="true"
-                className={`h-3.5 w-3.5 ${
-                  isDanger ? 'text-red-400' : 'text-brand-400'
-                }`}
+                className={`h-3.5 w-3.5 ${iconClass}`}
               />
               <p className="text-[0.7rem] font-medium text-app-muted">
                 {item.label}
               </p>
             </div>
-            <strong className="mt-1 block text-lg font-bold leading-tight text-app-text">
-              {item.value}
-            </strong>
-            <p className="text-[0.62rem] leading-3 text-app-muted truncate">
-              {item.helper}
-            </p>
+            {loading ? (
+              <>
+                <div className="mx-auto mt-2 h-5 w-8 animate-pulse rounded-full bg-app-elevated" />
+                <div className="mx-auto mt-1.5 h-2.5 w-14 animate-pulse rounded-full bg-app-elevated" />
+              </>
+            ) : (
+              <>
+                <strong className="mt-1 block text-lg font-bold tabular-nums leading-tight text-app-text">
+                  {item.value}
+                </strong>
+                <p className="truncate text-[0.62rem] leading-3 text-app-muted">
+                  {item.helper}
+                </p>
+              </>
+            )}
           </article>
         );
       })}

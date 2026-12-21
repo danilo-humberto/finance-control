@@ -4,10 +4,9 @@ import {
   CreditCard,
   Repeat,
   RotateCcw,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
 import {
@@ -37,7 +36,9 @@ import {
 } from '@/hooks/useInvoicesQuery';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
+import { usePreferences } from '@/hooks/usePreferences';
 import { useDeleteRecurringTransactionMutation } from '@/hooks/useRecurringTransactionsQuery';
+import { cn } from '@/lib/utils';
 import { type CreditCard as CreditCardType } from '@/types/credit-card';
 import { type Invoice, type InvoiceInstallment } from '@/types/invoice';
 import { getApiErrorMessage } from '@/utils/apiError';
@@ -231,10 +232,13 @@ function buildCategoryBreakdown(
 
 export function InvoicesPage() {
   const navigate = useNavigate();
+  const { formatCurrency } = usePreferences();
   const { openNewPurchaseDialog } = useNewPurchaseDialog();
   const [searchParams] = useSearchParams();
   const isDesktopViewport = useIsDesktop();
   const previousViewportRef = useRef(isDesktopViewport);
+  const [showMobileCategoryBreakdown, setShowMobileCategoryBreakdown] =
+    useState(true);
   const currentMonthYear = useMemo(() => getCurrentMonthYear(), []);
   const initialInvoiceMonthYear = useMemo(
     () =>
@@ -705,24 +709,34 @@ export function InvoicesPage() {
           />
         </Suspense>
       ) : (
-        <div className="mx-auto w-full max-w-md space-y-4">
-          <header className="flex items-center justify-between gap-4">
+        <div className="mx-auto w-full max-w-md space-y-4 pb-6">
+          <header className="space-y-3">
             <div className="min-w-0">
               <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
-                Fatura
+                Faturas
               </h1>
               <p className="mt-1 text-[0.8rem] leading-5 text-app-muted">
                 Acompanhe seus gastos por fatura
               </p>
             </div>
 
-            <button
-              type="button"
-              aria-label="Abrir filtros da fatura"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-800/60 bg-app-icon text-brand-400 shadow-lg shadow-brand-950/25 transition-colors hover:bg-brand-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            <nav
+              aria-label="Alternar entre cartões e faturas"
+              className="grid grid-cols-2 rounded-xl border border-app-border bg-app-surface/75 p-1"
             >
-              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-            </button>
+              <Link
+                to="/credit-cards"
+                className="flex min-h-[40px] items-center justify-center rounded-lg text-xs font-semibold text-app-muted transition-colors hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                Meus cartões
+              </Link>
+              <span
+                aria-current="page"
+                className="flex min-h-[40px] items-center justify-center rounded-lg bg-accent-surface text-xs font-semibold text-accent-text shadow-sm"
+              >
+                Faturas
+              </span>
+            </nav>
           </header>
 
           {feedbackMessage ? (
@@ -739,7 +753,100 @@ export function InvoicesPage() {
             <InvoiceSummaryCard
               invoice={mobileInvoiceSummary}
               loadingCardInfo={loadingCards || waitingForDefaultCard}
+              breakdownExpanded={showMobileCategoryBreakdown}
+              onBreakdownClick={
+                categoryBreakdown.length > 0
+                  ? () =>
+                      setShowMobileCategoryBreakdown((current) => !current)
+                  : undefined
+              }
             />
+
+            {showMobileCategoryBreakdown &&
+            !loadingInvoice &&
+            categoryBreakdown.length > 0 ? (
+              <section
+                aria-label="Gastos por categoria na fatura"
+                className="space-y-2.5 rounded-2xl border border-app-border bg-app-surface/80 p-3.5 shadow-md shadow-black/10"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-app-muted">
+                    Gastos por categoria
+                  </h2>
+                  {selectedCategoryId ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategoryId('')}
+                      className="text-xs font-semibold text-accent-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                    >
+                      Limpar filtro
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2.5">
+                  {categoryBreakdown.map((category) => {
+                    const barWidth = Math.min(
+                      Math.max(category.percentage, 3),
+                      100,
+                    );
+                    const isSelectable = category.id !== 'other-categories';
+                    const isSelected = selectedCategoryId === category.id;
+
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        disabled={!isSelectable}
+                        onClick={() => {
+                          if (!isSelectable) {
+                            return;
+                          }
+                          setSelectedCategoryId((current) =>
+                            current === category.id ? '' : category.id,
+                          );
+                        }}
+                        className={cn(
+                          'block w-full rounded-xl p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                          isSelectable && 'hover:bg-app-elevated/60',
+                          isSelected &&
+                            'bg-accent-surface/60 ring-1 ring-accent-border',
+                          !isSelectable && 'cursor-default',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="flex min-w-0 items-center gap-2 font-medium text-app-text">
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: category.color }}
+                            />
+                            <span className="truncate">{category.name}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="currency-compact font-semibold text-app-text">
+                              {formatCurrency(category.amount)}
+                            </span>
+                            <span className="w-8 text-right text-[0.68rem] tabular-nums text-app-muted">
+                              {Math.round(category.percentage)}%
+                            </span>
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-app-elevated">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${barWidth}%`,
+                              backgroundColor: category.color,
+                            }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
           </div>
 
           <InvoiceFilters
@@ -764,7 +871,7 @@ export function InvoicesPage() {
             onItemActionClick={handleInstallmentActionClick}
           />
 
-          <div className="space-y-2">
+          <div className="space-y-2 pb-4 pt-1">
             <Button
               type="button"
               size="lg"
@@ -772,7 +879,7 @@ export function InvoicesPage() {
               loading={payInvoiceMutation.isPending}
               onClick={() => setPayInvoiceDialogOpen(true)}
               leftIcon={<CreditCard aria-hidden="true" className="h-4 w-4" />}
-              className="h-11 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
+              className="h-12 w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-[0.86rem] text-white shadow-lg shadow-brand-950/30 hover:from-brand-500 hover:to-brand-400"
             >
               {isInvoiceAllPaid ? 'Fatura já paga' : 'Marcar fatura como paga'}
             </Button>
@@ -786,7 +893,7 @@ export function InvoicesPage() {
                 loading={reopenInvoiceMutation.isPending}
                 onClick={() => setReopenInvoiceDialogOpen(true)}
                 leftIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />}
-                className="h-11 w-full rounded-xl text-[0.86rem]"
+                className="h-12 w-full rounded-xl text-[0.86rem]"
               >
                 Reabrir fatura
               </Button>

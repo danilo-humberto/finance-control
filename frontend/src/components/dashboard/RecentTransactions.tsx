@@ -139,8 +139,8 @@ export function RecentTransactions({
 
                 <span
                   className={cn(
-                    'shrink-0 text-right text-[0.82rem] font-semibold',
-                    isExpense ? 'text-app-text' : 'text-brand-400',
+                    'currency-compact text-right font-semibold',
+                    isExpense ? 'text-app-text' : 'text-success-text',
                   )}
                 >
                   {formatSignedCurrency(transaction.amount)}

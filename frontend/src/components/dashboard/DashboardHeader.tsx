@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 import { UserAvatar } from '@/components/user/UserAvatar';
 
 type DashboardHeaderProps = {
@@ -23,14 +25,20 @@ export function DashboardHeader({ name, email, photoUrl }: DashboardHeaderProps)
         </p>
       </div>
 
-      <UserAvatar
-        name={displayName}
-        email={email}
-        photoUrl={photoUrl}
-        fallback={avatarLabel}
-        ariaLabel={`Avatar de ${firstName || 'usuario'}`}
-        className="h-11 w-11 border border-brand-800/60 bg-app-icon text-lg font-semibold text-brand-300 shadow-lg shadow-brand-950/25"
-      />
+      <Link
+        to="/settings/profile"
+        aria-label="Abrir perfil e configurações"
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      >
+        <UserAvatar
+          name={displayName}
+          email={email}
+          photoUrl={photoUrl}
+          fallback={avatarLabel}
+          ariaLabel={`Avatar de ${firstName || 'usuario'}`}
+          className="h-11 w-11 border border-accent-border bg-accent-surface text-lg font-semibold text-accent-text shadow-md shadow-black/15"
+        />
+      </Link>
     </header>
   );
 }

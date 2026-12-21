@@ -112,7 +112,7 @@ export function TransactionListItem({
   )}`;
 
   return (
-    <article className="grid min-h-[4.35rem] grid-cols-[2.5rem_minmax(0,1fr)_5.75rem] items-center gap-2.5 border-b border-app-border/80 px-2.5 py-2.5 last:border-b-0">
+    <article className="grid min-h-[4.5rem] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-app-border/80 px-2.5 py-2.5 last:border-b-0">
       <TransactionCategoryIcon
         color={transaction.categoryColor}
         icon={transaction.categoryIcon}
@@ -128,24 +128,24 @@ export function TransactionListItem({
             {transaction.subcategoryName ? ` › ${transaction.subcategoryName}` : ''} • {transaction.paymentLabel}
           </span>
           {transaction.isRecurring ? (
-            <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-brand-400">
+            <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-accent-text">
               • <Repeat aria-hidden="true" className="h-3 w-3" /> Recorrente
             </span>
           ) : null}
         </p>
       </div>
 
-      <div className="flex min-w-0 items-center justify-end gap-1.5">
-        <div className="min-w-0 text-right">
+      <div className="flex shrink-0 items-center justify-end gap-0.5">
+        <div className="text-right">
           <p
             className={cn(
-              'truncate text-[0.78rem] font-semibold leading-4',
-              isIncome ? 'text-brand-400' : 'text-red-400',
+              'currency-compact font-semibold leading-4',
+              isIncome ? 'text-success-text' : 'text-danger-text',
             )}
           >
             {amountLabel}
           </p>
-          <p className="mt-1 text-[0.68rem] leading-4 text-app-muted">
+          <p className="mt-1 whitespace-nowrap text-[0.68rem] leading-4 text-app-muted">
             {formatDateLabel(transaction.timeLabel)}
           </p>
         </div>
@@ -154,7 +154,7 @@ export function TransactionListItem({
           type="button"
           aria-label={`Abrir ações de ${transaction.description}`}
           onClick={() => onMenuClick(transaction)}
-          className="shrink-0 rounded-full p-1 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <MoreVertical aria-hidden="true" className="h-4 w-4" />
         </button>

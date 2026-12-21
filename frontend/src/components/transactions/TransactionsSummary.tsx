@@ -1,4 +1,5 @@
 import { usePreferences } from '@/hooks/usePreferences';
+import { cn } from '@/lib/utils';
 import { ArrowDown, ArrowUp, Wallet, type LucideIcon } from 'lucide-react';
 
 export type TransactionsSummaryData = {
@@ -9,6 +10,7 @@ export type TransactionsSummaryData = {
 
 type TransactionsSummaryProps = {
   summary: TransactionsSummaryData;
+  loading?: boolean;
 };
 
 type SummaryItem = {
@@ -18,7 +20,10 @@ type SummaryItem = {
   tone: 'income' | 'expense' | 'balance';
 };
 
-export function TransactionsSummary({ summary }: TransactionsSummaryProps) {
+export function TransactionsSummary({
+  summary,
+  loading = false,
+}: TransactionsSummaryProps) {
   const { formatCurrency } = usePreferences();
   const items: SummaryItem[] = [
     {
@@ -51,7 +56,9 @@ export function TransactionsSummary({ summary }: TransactionsSummaryProps) {
         const isExpense = item.tone === 'expense';
         const isNegativeBalance = item.tone === 'balance' && item.value < 0;
         const valueColor =
-          isExpense || isNegativeBalance ? 'text-red-400' : 'text-brand-400';
+          isExpense || isNegativeBalance
+            ? 'text-danger-text'
+            : 'text-success-text';
 
         return (
           <div
@@ -59,11 +66,14 @@ export function TransactionsSummary({ summary }: TransactionsSummaryProps) {
             className="min-w-0 border-app-border p-2.5 first:border-l-0 [&:not(:first-child)]:border-l"
           >
             <span
-              className={
+              className={cn(
+                'flex h-8 w-8 items-center justify-center rounded-full',
                 isExpense
-                  ? 'flex h-8 w-8 items-center justify-center rounded-full bg-red-500/20 text-red-400'
-                  : 'flex h-8 w-8 items-center justify-center rounded-full bg-app-icon text-brand-400'
-              }
+                  ? 'bg-danger-surface text-danger-text'
+                  : item.tone === 'income'
+                    ? 'bg-success-surface text-success-text'
+                    : 'bg-neutral-surface text-neutral-text',
+              )}
             >
               <Icon aria-hidden="true" className="h-4 w-4" />
             </span>
@@ -71,12 +81,19 @@ export function TransactionsSummary({ summary }: TransactionsSummaryProps) {
             <p className="mt-2 text-[0.66rem] leading-3 text-app-muted">
               {item.label}
             </p>
-            <p
-              className={`mt-1 break-words text-[0.78rem] font-semibold leading-4 ${valueColor}`}
-            >
-              {isNegativeBalance ? '-' : ''}
-              {formatCurrency(Math.abs(item.value))}
-            </p>
+            {loading ? (
+              <div className="mt-1.5 h-4 w-16 animate-pulse rounded-full bg-app-elevated" />
+            ) : (
+              <p
+                className={cn(
+                  'currency-compact mt-1 block font-semibold leading-4',
+                  valueColor,
+                )}
+              >
+                {isNegativeBalance ? '-' : ''}
+                {formatCurrency(Math.abs(item.value))}
+              </p>
+            )}
           </div>
         );
       })}

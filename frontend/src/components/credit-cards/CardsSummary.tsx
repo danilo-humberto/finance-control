@@ -1,8 +1,11 @@
 import { usePreferences } from '@/hooks/usePreferences';
+import { cn } from '@/lib/utils';
+import { getLimitUsageTone } from '@/utils/semanticColors';
 import { FileText, PieChart, WalletCards, type LucideIcon } from 'lucide-react';
 
 type CardsSummaryProps = {
   summary: CardsSummaryData;
+  loading?: boolean;
 };
 
 export type CardsSummaryData = {
@@ -18,6 +21,7 @@ type SummaryItem = {
   label: string;
   value: string;
   helper: string;
+  helperClassName?: string;
   icon: LucideIcon;
 };
 
@@ -26,25 +30,32 @@ const percentageFormatter = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 1,
 });
 
-export function CardsSummary({ summary }: CardsSummaryProps) {
+export function CardsSummary({ summary, loading = false }: CardsSummaryProps) {
   const { formatCurrency } = usePreferences();
+  const limitTone = getLimitUsageTone(summary.usedPercentage);
+  const openCardsLabel =
+    summary.openCardsCount === 1
+      ? 'Em 1 cartão'
+      : `Em ${summary.openCardsCount} cartões`;
+
   const items: SummaryItem[] = [
     {
       label: 'Limite total',
       value: formatCurrency(summary.totalLimit),
-      helper: `Disponível: ${formatCurrency(summary.availableLimit)}`,
+      helper: `Disp.: ${formatCurrency(summary.availableLimit)}`,
       icon: WalletCards,
     },
     {
       label: 'Utilizado',
       value: formatCurrency(summary.usedLimit),
       helper: `${percentageFormatter.format(summary.usedPercentage)}% do limite`,
+      helperClassName: limitTone.textClass,
       icon: PieChart,
     },
     {
-      label: 'Fatura total aberta',
+      label: 'Fatura aberta',
       value: formatCurrency(summary.openInvoiceTotal),
-      helper: `Em ${summary.openCardsCount} cartões`,
+      helper: openCardsLabel,
       icon: FileText,
     },
   ];
@@ -64,19 +75,33 @@ export function CardsSummary({ summary }: CardsSummaryProps) {
               key={item.label}
               className="min-w-0 border-app-border p-2.5 first:border-l-0 [&:not(:first-child)]:border-l"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-app-icon text-brand-400">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-surface text-neutral-text">
                 <Icon aria-hidden="true" className="h-4 w-4" />
               </span>
 
               <p className="mt-2 text-[0.66rem] leading-3 text-app-muted">
                 {item.label}
               </p>
-              <p className="mt-1 break-words text-[0.78rem] font-semibold leading-4 text-app-text">
-                {item.value}
-              </p>
-              <p className="mt-1 break-words text-[0.62rem] font-medium leading-3 text-brand-400">
-                {item.helper}
-              </p>
+              {loading ? (
+                <>
+                  <div className="mt-1.5 h-3.5 w-16 animate-pulse rounded-full bg-app-elevated" />
+                  <div className="mt-1.5 h-2.5 w-14 animate-pulse rounded-full bg-app-elevated" />
+                </>
+              ) : (
+                <>
+                  <p className="currency-compact mt-1 block font-semibold leading-4 text-app-text">
+                    {item.value}
+                  </p>
+                  <p
+                    className={cn(
+                      'mt-1 truncate text-[0.62rem] font-medium leading-3 text-app-muted',
+                      item.helperClassName,
+                    )}
+                  >
+                    {item.helper}
+                  </p>
+                </>
+              )}
             </div>
           );
         })}

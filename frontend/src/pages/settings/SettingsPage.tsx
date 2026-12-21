@@ -7,6 +7,7 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import {
   ChevronRight,
+  FileText,
   LayoutGrid,
   LogOut,
   Moon,
@@ -77,7 +78,13 @@ function SettingsMobileView({
         onClick={() => onNavigate('/settings/profile')}
       />
 
-      <SettingsSection title="Preferências">
+      <SettingsSection title="Financeiro">
+        <SettingsItem
+          title="Faturas"
+          description="Acompanhe e pague as faturas dos cartões"
+          icon={FileText}
+          onClick={() => onNavigate('/invoices')}
+        />
         <SettingsItem
           title="Categorias"
           description="Organize gastos e receitas"
@@ -90,6 +97,9 @@ function SettingsMobileView({
           icon={Repeat}
           onClick={() => onNavigate('/recurring')}
         />
+      </SettingsSection>
+
+      <SettingsSection title="Preferências">
         <SettingsItem
           title="Tema"
           description="Escolha entre claro, escuro ou automático"
@@ -109,7 +119,7 @@ function SettingsMobileView({
         type="button"
         onClick={onLogout}
         disabled={isLoggingOut}
-        className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl border border-red-500/20 bg-red-950/15 px-4 text-[0.9rem] font-semibold text-red-300 shadow-lg shadow-black/15 transition-colors hover:bg-red-950/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl border border-danger-border bg-danger-surface/60 px-4 text-[0.9rem] font-semibold text-danger-text shadow-lg shadow-black/15 transition-colors hover:bg-danger-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <LogOut aria-hidden="true" className="h-5 w-5" />
         <span>{isLoggingOut ? 'Saindo...' : 'Sair da conta'}</span>

@@ -3,7 +3,7 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
 import { type InstallmentStatus } from '@/types/invoice';
 import { getLimitUsageTone } from '@/utils/semanticColors';
-import { BarChart3, ChevronRight, Info } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp, Info } from 'lucide-react';
 
 export type InvoiceSummaryData = {
   cardName: string;
@@ -24,6 +24,8 @@ export type InvoiceSummaryData = {
 type InvoiceSummaryCardProps = {
   invoice: InvoiceSummaryData;
   loadingCardInfo?: boolean;
+  breakdownExpanded?: boolean;
+  onBreakdownClick?: () => void;
 };
 
 const statusLabel: Record<InstallmentStatus, string> = {
@@ -44,6 +46,8 @@ const statusVariant: Record<
 export function InvoiceSummaryCard({
   invoice,
   loadingCardInfo = false,
+  breakdownExpanded = false,
+  onBreakdownClick,
 }: InvoiceSummaryCardProps) {
   const { formatCurrency, formatDateLabel } = usePreferences();
   const progress = Math.min(Math.max(invoice.usedPercentage, 0), 100);
@@ -156,20 +160,46 @@ export function InvoiceSummaryCard({
         </p>
       </div>
 
-      <button
-        type="button"
-        className={cn(
-          'mt-3.5 flex h-9 w-full items-center gap-2 rounded-xl border border-app-border bg-app-elevated/80 px-3 text-left text-[0.76rem] font-semibold text-app-text transition-colors',
-          'hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-        )}
-      >
-        <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
-        <span className="currency-value min-w-0 flex-1 truncate">
-          Aberto: {formatCurrency(invoice.openAmount)} • Pago:{' '}
-          {formatCurrency(invoice.paidAmount)}
-        </span>
-        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-neutral-text" />
-      </button>
+      {onBreakdownClick ? (
+        <button
+          type="button"
+          onClick={onBreakdownClick}
+          aria-expanded={breakdownExpanded}
+          className={cn(
+            'mt-3.5 flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-app-border bg-app-elevated/80 px-3 py-2 text-left text-[0.76rem] font-semibold text-app-text transition-colors',
+            'hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+          )}
+        >
+          <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="currency-value">
+              Aberto: {formatCurrency(invoice.openAmount)}
+            </span>
+            <span aria-hidden="true" className="text-app-muted">•</span>
+            <span className="currency-value text-success-text">
+              Pago: {formatCurrency(invoice.paidAmount)}
+            </span>
+          </span>
+          {breakdownExpanded ? (
+            <ChevronUp aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+          ) : (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+          )}
+        </button>
+      ) : (
+        <div className="mt-3.5 flex min-h-[40px] w-full items-center gap-2 rounded-xl border border-app-border bg-app-elevated/80 px-3 py-2 text-[0.76rem] font-semibold text-app-text">
+          <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="currency-value">
+              Aberto: {formatCurrency(invoice.openAmount)}
+            </span>
+            <span aria-hidden="true" className="text-app-muted">•</span>
+            <span className="currency-value text-success-text">
+              Pago: {formatCurrency(invoice.paidAmount)}
+            </span>
+          </span>
+        </div>
+      )}
     </article>
   );
 }

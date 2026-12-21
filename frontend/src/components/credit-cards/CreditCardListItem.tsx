@@ -48,7 +48,7 @@ export function CreditCardListItem({
             type="button"
             aria-label={`Mais acoes do cartao ${card.name}`}
             onClick={() => onMenuClick(card)}
-            className="shrink-0 rounded-full p-1 text-app-text transition-colors hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-app-text transition-colors hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
           </button>

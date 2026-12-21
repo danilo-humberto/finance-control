@@ -91,85 +91,119 @@ export function CategoryListItem({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-app-border bg-app-surface/75 shadow-lg shadow-black/15 transition-all">
-      <article className="flex min-h-[4.25rem] items-center gap-2.5 p-2.5">
-        <span
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-          style={{
-            backgroundColor: `${category.color}24`,
-            color: category.color,
-          }}
-        >
-          <Icon aria-hidden="true" className="h-5 w-5" />
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 truncate text-[0.88rem] font-semibold leading-5 text-app-text">
-              {category.name}
-            </h3>
+      <article className="flex min-h-[4.25rem] items-center gap-1 p-1.5 pl-2.5">
+        {hasSubcategories ? (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            aria-label={
+              isExpanded
+                ? `Recolher subcategorias de ${category.name}`
+                : `Expandir subcategorias de ${category.name}`
+            }
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1 pr-1 text-left transition-colors hover:bg-app-elevated/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
             <span
-              className={cn(
-                'shrink-0 rounded-md px-2 py-0.5 text-[0.62rem] font-semibold leading-4',
-                isIncome
-                  ? 'bg-brand-500/15 text-brand-400'
-                  : 'bg-red-500/15 text-red-300',
-              )}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+              style={{
+                backgroundColor: `${category.color}24`,
+                color: category.color,
+              }}
             >
-              {typeLabel}
+              <Icon aria-hidden="true" className="h-5 w-5" />
             </span>
-          </div>
-          <div className="mt-0.5 flex items-center gap-2 text-[0.7rem] leading-4 text-app-muted">
-            <span>{getTransactionsLabel(category.transactionsCount)}</span>
-            {hasSubcategories && (
-              <>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <h3 className="min-w-0 truncate text-[0.88rem] font-semibold leading-5 text-app-text">
+                  {category.name}
+                </h3>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-md px-2 py-0.5 text-[0.62rem] font-semibold leading-4',
+                    isIncome
+                      ? 'bg-success-surface text-success-text'
+                      : 'bg-danger-surface text-danger-text',
+                  )}
+                >
+                  {typeLabel}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-2 text-[0.7rem] leading-4 text-app-muted">
+                <span>{getTransactionsLabel(category.transactionsCount)}</span>
                 <span>•</span>
                 <span>
                   {subcategories.length}{' '}
                   {subcategories.length === 1 ? 'subcategoria' : 'subcategorias'}
                 </span>
-              </>
-            )}
-          </div>
-        </div>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {hasSubcategories && (
-            <button
-              type="button"
-              aria-label={isExpanded ? 'Recolher subcategorias' : 'Expandir subcategorias'}
-              onClick={() => setIsExpanded((prev) => !prev)}
-              className="rounded-full p-1.5 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-app-muted">
               {isExpanded ? (
                 <ChevronUp aria-hidden="true" className="h-4 w-4" />
               ) : (
                 <ChevronDown aria-hidden="true" className="h-4 w-4" />
               )}
-            </button>
-          )}
-
-          <button
-            type="button"
-            aria-label={`Abrir ações de ${category.name}`}
-            onClick={() => onMenuClick(category)}
-            className="rounded-full p-1.5 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          >
-            <MoreVertical aria-hidden="true" className="h-4 w-4" />
+            </span>
           </button>
-        </div>
+        ) : (
+          <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 py-1">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+              style={{
+                backgroundColor: `${category.color}24`,
+                color: category.color,
+              }}
+            >
+              <Icon aria-hidden="true" className="h-5 w-5" />
+            </span>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <h3 className="min-w-0 truncate text-[0.88rem] font-semibold leading-5 text-app-text">
+                  {category.name}
+                </h3>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-md px-2 py-0.5 text-[0.62rem] font-semibold leading-4',
+                    isIncome
+                      ? 'bg-success-surface text-success-text'
+                      : 'bg-danger-surface text-danger-text',
+                  )}
+                >
+                  {typeLabel}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-2 text-[0.7rem] leading-4 text-app-muted">
+                <span>{getTransactionsLabel(category.transactionsCount)}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          aria-label={`Abrir ações de ${category.name}`}
+          onClick={() => onMenuClick(category)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <MoreVertical aria-hidden="true" className="h-4 w-4" />
+        </button>
       </article>
 
       {isExpanded && (
-        <div className="border-t border-app-border/60 bg-app-bg/25 px-3 py-2 space-y-1.5">
+        <div className="space-y-1.5 border-t border-app-border/60 bg-app-bg/25 px-3 py-2">
           {subcategories.map((sub) => {
             const SubIcon = categoryIconMap[sub.icon] ?? Tag;
 
             return (
               <div
                 key={sub.id}
-                className="flex items-center justify-between gap-2.5 rounded-xl border border-app-border/40 bg-app-surface/60 px-3 py-2 text-xs"
+                className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-app-border/40 bg-app-surface/60 py-1 pl-3 pr-1 text-xs"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <CornerDownRight
                     aria-hidden="true"
                     className="h-3.5 w-3.5 shrink-0 text-app-muted"
@@ -188,8 +222,8 @@ export function CategoryListItem({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[0.68rem] text-app-muted">
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="whitespace-nowrap text-[0.68rem] text-app-muted">
                     {getTransactionsLabel(sub.transactionsCount)}
                   </span>
                   {onSubcategoryMenuClick && (
@@ -197,7 +231,7 @@ export function CategoryListItem({
                       type="button"
                       aria-label={`Abrir ações de ${sub.name}`}
                       onClick={() => onSubcategoryMenuClick(sub.source)}
-                      className="rounded-full p-1 text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-app-muted transition-colors hover:bg-app-elevated hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                     >
                       <MoreVertical aria-hidden="true" className="h-3.5 w-3.5" />
                     </button>
@@ -211,7 +245,7 @@ export function CategoryListItem({
             <button
               type="button"
               onClick={() => onAddSubcategory(category)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-app-border/70 py-2 text-xs font-semibold text-brand-400 transition-colors hover:bg-app-elevated/50"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-app-border/70 py-2 text-xs font-semibold text-accent-text transition-colors hover:bg-app-elevated/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Plus aria-hidden="true" className="h-3.5 w-3.5" />
               Adicionar subcategoria

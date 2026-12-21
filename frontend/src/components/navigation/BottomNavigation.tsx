@@ -1,12 +1,13 @@
 import {
   CreditCard,
-  FileText,
   Home,
+  LayoutGrid,
   Plus,
-  Settings,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import {
   CardFormSheet,
@@ -27,11 +28,45 @@ import { type CreateCategoryPayload } from '@/types/category';
 import { type CreateCreditCardPayload } from '@/types/credit-card';
 import { getApiErrorMessage } from '@/utils/apiError';
 
-const navigationItems = [
-  { label: 'Início', to: '/', icon: Home },
-  { label: 'Faturas', to: '/invoices', icon: FileText },
-  { label: 'Cartões', to: '/credit-cards', icon: CreditCard },
-  { label: 'Config.', to: '/settings', icon: Settings },
+type BottomNavConfig = {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  matches: (pathname: string) => boolean;
+};
+
+const navigationItems: BottomNavConfig[] = [
+  {
+    label: 'Início',
+    to: '/',
+    icon: Home,
+    matches: (pathname) => pathname === '/',
+  },
+  {
+    label: 'Extrato',
+    to: '/transactions',
+    icon: Wallet,
+    matches: (pathname) =>
+      pathname === '/transactions' ||
+      /^\/transactions\/[^/]+\/edit$/.test(pathname),
+  },
+  {
+    label: 'Cartões',
+    to: '/credit-cards',
+    icon: CreditCard,
+    matches: (pathname) =>
+      pathname === '/credit-cards' || pathname === '/invoices',
+  },
+  {
+    label: 'Mais',
+    to: '/settings',
+    icon: LayoutGrid,
+    matches: (pathname) =>
+      pathname === '/settings' ||
+      pathname.startsWith('/settings/') ||
+      pathname === '/categories' ||
+      pathname === '/recurring',
+  },
 ];
 
 const defaultCardColor = '#22c55e';
@@ -171,7 +206,13 @@ export function BottomNavigation() {
       >
         <div className="grid h-full w-full grid-cols-5 items-center gap-1">
           {navigationItems.slice(0, 2).map((item) => (
-            <BottomNavigationItem key={item.to} {...item} />
+            <BottomNavigationItem
+              key={item.to}
+              label={item.label}
+              to={item.to}
+              icon={item.icon}
+              active={item.matches(location.pathname)}
+            />
           ))}
 
           <div className="flex h-full items-center justify-center">
@@ -180,14 +221,20 @@ export function BottomNavigation() {
               onClick={() => setQuickCreateOpen(true)}
               aria-current={isNewPurchaseRoute ? 'page' : undefined}
               className="group relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-brand-300 via-brand-500 to-brand-600 text-slate-950 shadow-[0_2px_14px_rgba(34,197,94,0.45)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-              aria-label="Nova compra ou cadastro rápido"
+              aria-label="Novo lançamento ou cadastro rápido"
             >
               <Plus aria-hidden="true" className="h-5 w-5 stroke-[2.5] transition-transform duration-200 group-hover:rotate-90" />
             </button>
           </div>
 
           {navigationItems.slice(2).map((item) => (
-            <BottomNavigationItem key={item.to} {...item} />
+            <BottomNavigationItem
+              key={item.to}
+              label={item.label}
+              to={item.to}
+              icon={item.icon}
+              active={item.matches(location.pathname)}
+            />
           ))}
         </div>
       </nav>
@@ -196,6 +243,11 @@ export function BottomNavigation() {
         open={quickCreateOpen}
         onOpenChange={setQuickCreateOpen}
         onNewPurchase={() => navigate('/transactions/new')}
+        onNewRecurring={() =>
+          navigate('/transactions/new', {
+            state: { initialPaymentMode: 'recurring' },
+          })
+        }
         onAddCard={() => setCardSheetOpen(true)}
         onAddCategory={() => setCategorySheetOpen(true)}
       />
@@ -233,25 +285,29 @@ export function BottomNavigation() {
 type BottomNavigationItemProps = {
   label: string;
   to: string;
-  icon: typeof Home;
+  icon: LucideIcon;
+  active: boolean;
 };
 
-function BottomNavigationItem({ label, to, icon: Icon }: BottomNavigationItemProps) {
+function BottomNavigationItem({
+  label,
+  to,
+  icon: Icon,
+  active,
+}: BottomNavigationItemProps) {
   return (
-    <NavLink
+    <Link
       to={to}
-      end={to === '/'}
-      className={({ isActive }) =>
-        cn(
-          'group relative flex h-full flex-col items-center justify-center rounded-full px-1 py-1 transition-all duration-200 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-          isActive
-            ? 'bg-accent-surface text-accent-text shadow-sm dark:bg-white/[0.14] dark:text-brand-400 dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.14)]'
-            : 'text-app-muted hover:bg-app-elevated/80 hover:text-app-text dark:hover:bg-white/[0.06] active:scale-95',
-        )
-      }
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group relative flex h-full min-h-[44px] flex-col items-center justify-center rounded-full px-1 py-1 transition-all duration-200 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+        active
+          ? 'bg-accent-surface text-accent-text shadow-sm dark:bg-white/[0.14] dark:text-brand-400 dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.14)]'
+          : 'text-app-muted hover:bg-app-elevated/80 hover:text-app-text dark:hover:bg-white/[0.06] active:scale-95',
+      )}
     >
       <Icon aria-hidden="true" className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" />
       <span className="mt-1 max-w-full truncate text-[0.625rem] font-medium leading-none">{label}</span>
-    </NavLink>
+    </Link>
   );
 }

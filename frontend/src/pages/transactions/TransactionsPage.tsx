@@ -37,7 +37,6 @@ import {
   Edit3,
   LayoutGrid,
   LoaderCircle,
-  Plus,
   Repeat,
   Search,
   Trash2,
@@ -270,7 +269,7 @@ function TransactionsLoadingState() {
             {[0, 1, 2].map((item) => (
               <div
                 key={item}
-                className="grid min-h-[4.35rem] grid-cols-[2.5rem_minmax(0,1fr)_5.75rem] items-center gap-2.5 border-b border-app-border/80 px-2.5 py-2.5 last:border-b-0"
+                className="grid min-h-[4.35rem] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-app-border/80 px-2.5 py-2.5 last:border-b-0"
               >
                 <div className="h-10 w-10 animate-pulse rounded-full bg-app-elevated" />
                 <div className="min-w-0 space-y-2">
@@ -505,24 +504,13 @@ export function TransactionsPage() {
         />
       ) : (
         <div className="mx-auto w-full max-w-md space-y-4">
-          <header className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
-                Movimentações
-              </h1>
-              <p className="mt-1 text-[0.8rem] leading-5 text-app-muted">
-                Todas as suas entradas e saídas
-              </p>
-            </div>
-
-            <button
-              type="button"
-              aria-label="Nova compra"
-              onClick={handleCreateClick}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-300 via-brand-500 to-brand-700 text-white shadow-[0_0_0_5px_rgba(34,197,94,0.1),0_10px_24px_rgba(34,197,94,0.45)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
-              <Plus aria-hidden="true" className="h-5 w-5" />
-            </button>
+          <header className="space-y-1">
+            <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
+              Movimentações
+            </h1>
+            <p className="text-[0.8rem] leading-5 text-app-muted">
+              Todas as suas entradas e saídas
+            </p>
           </header>
 
           {feedbackMessage ? (
@@ -531,7 +519,7 @@ export function TransactionsPage() {
             </AuthMessage>
           ) : null}
 
-          <TransactionsSummary summary={summary} />
+          <TransactionsSummary summary={summary} loading={loading} />
 
           <TransactionsFilters
             searchTerm={searchTerm}
@@ -588,7 +576,7 @@ export function TransactionsPage() {
               icon={<Search aria-hidden="true" className="h-5 w-5" />}
               action={
                 <Button type="button" size="sm" onClick={handleCreateClick}>
-                  Nova compra
+                  Novo lançamento
                 </Button>
               }
             />

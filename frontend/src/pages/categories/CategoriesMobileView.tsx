@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, Search } from 'lucide-react';
+import { LoaderCircle, Search } from 'lucide-react';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
 import { CategoriesSearch } from '@/components/categories/CategoriesSearch';
@@ -50,24 +50,13 @@ export function CategoriesMobileView({
 }: CategoriesMobileViewProps) {
   return (
     <div className="mx-auto w-full max-w-md space-y-4">
-      <header className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
-            Categorias
-          </h1>
-          <p className="mt-1 text-[0.8rem] leading-5 text-app-muted">
-            Organize seus gastos e receitas
-          </p>
-        </div>
-
-        <button
-          type="button"
-          aria-label="Adicionar categoria"
-          onClick={onCreateClick}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-300 via-brand-500 to-brand-700 text-white shadow-[0_0_0_5px_rgba(34,197,94,0.1),0_10px_24px_rgba(34,197,94,0.45)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <Plus aria-hidden="true" className="h-5 w-5" />
-        </button>
+      <header className="space-y-1">
+        <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
+          Categorias
+        </h1>
+        <p className="text-[0.8rem] leading-5 text-app-muted">
+          Organize seus gastos e receitas
+        </p>
       </header>
 
       {feedbackMessage ? (
@@ -76,7 +65,7 @@ export function CategoriesMobileView({
         </AuthMessage>
       ) : null}
 
-      <CategoriesSummary summary={summary} />
+      <CategoriesSummary summary={summary} loading={loading} />
 
       <CategoryFilterTabs
         value={activeFilter}

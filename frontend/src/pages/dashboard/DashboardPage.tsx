@@ -16,7 +16,7 @@ export function DashboardPage() {
   const isDesktopViewport = useIsDesktop();
 
   const dashboardData = useDashboardPageData({
-    enableCategoryExpenses: isDesktopViewport,
+    enableCategoryExpenses: true,
   });
   const { openNewPurchaseDialog } = useNewPurchaseDialog();
 

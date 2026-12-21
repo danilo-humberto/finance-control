@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   Plus,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { type CreditCardsPageData } from './useCreditCardsPageData';
 
@@ -48,7 +49,7 @@ export function CreditCardsMobileView({
 }: CreditCardsMobileViewProps) {
   return (
     <div className="mx-auto w-full max-w-md space-y-4">
-      <header className="flex items-center justify-between gap-4">
+      <header className="space-y-3">
         <div className="min-w-0">
           <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
             Cartões
@@ -58,14 +59,23 @@ export function CreditCardsMobileView({
           </p>
         </div>
 
-        <button
-          type="button"
-          aria-label="Adicionar cartão"
-          onClick={onCreateClick}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-300 via-brand-500 to-brand-700 text-white shadow-[0_0_0_5px_rgba(34,197,94,0.1),0_10px_24px_rgba(34,197,94,0.45)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        <nav
+          aria-label="Alternar entre cartões e faturas"
+          className="grid grid-cols-2 rounded-xl border border-app-border bg-app-surface/75 p-1"
         >
-          <Plus aria-hidden="true" className="h-5 w-5" />
-        </button>
+          <span
+            aria-current="page"
+            className="flex min-h-[40px] items-center justify-center rounded-lg bg-accent-surface text-xs font-semibold text-accent-text shadow-sm"
+          >
+            Meus cartões
+          </span>
+          <Link
+            to="/invoices"
+            className="flex min-h-[40px] items-center justify-center rounded-lg text-xs font-semibold text-app-muted transition-colors hover:text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            Faturas
+          </Link>
+        </nav>
       </header>
 
       {feedbackMessage ? (
@@ -74,7 +84,7 @@ export function CreditCardsMobileView({
         </AuthMessage>
       ) : null}
 
-      <CardsSummary summary={summary} />
+      <CardsSummary summary={summary} loading={loading} />
 
       <section className="space-y-2" aria-labelledby="credit-cards-title">
         <h2

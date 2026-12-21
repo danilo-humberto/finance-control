@@ -66,7 +66,7 @@ export function TransactionsFilters({
           type="button"
           aria-label="Abrir filtros avançados"
           onClick={onAdvancedFiltersClick}
-          className="flex h-10 items-center gap-1.5 rounded-2xl border border-app-border bg-app-surface/75 px-3 text-[0.76rem] font-semibold text-app-text transition-colors hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="flex h-11 items-center gap-1.5 rounded-2xl border border-app-border bg-app-surface/75 px-3 text-[0.76rem] font-semibold text-app-text transition-colors hover:bg-app-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <SlidersHorizontal
             aria-hidden="true"
@@ -76,28 +76,34 @@ export function TransactionsFilters({
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {filterOptions.map((option) => {
-          const Icon = option.icon;
-          const isActive = option.value === activeFilter;
+      <div className="relative">
+        <div className="flex gap-2 overflow-x-auto pb-1 pr-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {filterOptions.map((option) => {
+            const Icon = option.icon;
+            const isActive = option.value === activeFilter;
 
-          return (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onFilterChange(option.value)}
-              className={cn(
-                'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3 text-[0.76rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                isActive
-                  ? 'border-accent-border bg-accent-surface text-accent-text'
-                  : 'border-app-border bg-app-surface/70 text-app-muted hover:bg-app-elevated hover:text-app-text',
-              )}
-            >
-              <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-              <span>{option.label}</span>
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onFilterChange(option.value)}
+                className={cn(
+                  'flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3 text-[0.76rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                  isActive
+                    ? 'border-accent-border bg-accent-surface text-accent-text'
+                    : 'border-app-border bg-app-surface/70 text-app-muted hover:bg-app-elevated hover:text-app-text',
+                )}
+              >
+                <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-app-bg via-app-bg/70 to-transparent"
+        />
       </div>
     </section>
   );
