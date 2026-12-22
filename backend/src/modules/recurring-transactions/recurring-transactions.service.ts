@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
@@ -11,8 +10,6 @@ import {
   TransactionType,
   type Category,
   type CreditCard,
-  type RecurringTransaction,
-  type Transaction,
 } from '@prisma/client';
 
 import {
@@ -20,7 +17,6 @@ import {
   calculateInvoiceCycle,
   clampDayToMonth,
   compareMonthYear,
-  getBusinessDateParts,
   getCurrentCycleMonthYear,
   type MonthYear,
 } from '../../common/date/business-date.util';
@@ -29,42 +25,26 @@ import { CreateRecurringTransactionDto } from './dto/create-recurring-transactio
 import { DeleteRecurringTransactionDto } from './dto/delete-recurring-transaction.dto';
 import { QueryRecurringTransactionsDto } from './dto/query-recurring-transactions.dto';
 import { UpdateRecurringTransactionDto } from './dto/update-recurring-transaction.dto';
+import {
+  ensureRecurringMaterializedThrough,
+  materializeRecurringOccurrences,
+} from './recurring-materialization.helper';
+import {
+  mapRecurringTransaction,
+  toMoneyDecimal,
+} from './recurring-transactions.mapper';
+import {
+  DEFAULT_MATERIALIZATION_MONTHS,
+  RECURRING_TRANSACTION_INCLUDE,
+  type RecurringTransactionResponse,
+  type RecurringTransactionWithRelations,
+} from './recurring-transactions.types';
 
-type CategoryResponse = Omit<Category, 'userId'>;
-
-type CreditCardResponse = Omit<CreditCard, 'limitAmount' | 'userId'> & {
-  limitAmount: number;
-};
-
-type RecurringTransactionWithRelations = RecurringTransaction & {
-  category: Category;
-  subcategory?: Category | null;
-  creditCard: CreditCard | null;
-  transactions?: Transaction[];
-};
-
-export type RecurringTransactionResponse = Omit<
-  RecurringTransaction,
-  'amount' | 'userId'
-> & {
-  amount: number;
-  category: CategoryResponse;
-  subcategory: CategoryResponse | null;
-  creditCard: CreditCardResponse | null;
-};
-
-type PrismaClientLike = Prisma.TransactionClient | PrismaService;
-
-const DEFAULT_MATERIALIZATION_MONTHS = 12;
-const MAX_LAZY_MATERIALIZATION_MONTHS_AHEAD = 60;
+export type { RecurringTransactionResponse } from './recurring-transactions.types';
 
 @Injectable()
 export class RecurringTransactionsService {
-  private readonly recurringInclude = {
-    category: true,
-    subcategory: true,
-    creditCard: true,
-  } satisfies Prisma.RecurringTransactionInclude;
+  private readonly recurringInclude = RECURRING_TRANSACTION_INCLUDE;
 
   constructor(private readonly prismaService: PrismaService) {}
 
@@ -92,7 +72,7 @@ export class RecurringTransactionsService {
       );
     }
 
-    const amount = this.toMoneyDecimal(dto.amount);
+    const amount = toMoneyDecimal(dto.amount);
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     let creditCardId: string | null = null;
     let creditCard: CreditCard | null = null;
@@ -155,12 +135,12 @@ export class RecurringTransactionsService {
         DEFAULT_MATERIALIZATION_MONTHS - 1,
       );
 
-      await this.materializeOccurrences(tx, created, creditCard, targetEnd);
+      await materializeRecurringOccurrences(tx, created, creditCard, targetEnd);
 
       return created;
     });
 
-    return this.mapRecurringTransaction(recurring);
+    return mapRecurringTransaction(recurring);
   }
 
   async findAll(
@@ -188,7 +168,7 @@ export class RecurringTransactionsService {
       orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
     });
 
-    return items.map((item) => this.mapRecurringTransaction(item));
+    return items.map((item) => mapRecurringTransaction(item));
   }
 
   async findOne(
@@ -201,7 +181,7 @@ export class RecurringTransactionsService {
       throw new NotFoundException('Recurring transaction not found.');
     }
 
-    return this.mapRecurringTransaction(recurring);
+    return mapRecurringTransaction(recurring);
   }
 
   async update(
@@ -254,7 +234,7 @@ export class RecurringTransactionsService {
 
     const amount =
       dto.amount !== undefined
-        ? this.toMoneyDecimal(dto.amount)
+        ? toMoneyDecimal(dto.amount)
         : existing.amount;
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     let creditCardId: string | null = null;
@@ -413,7 +393,7 @@ export class RecurringTransactionsService {
             ? latestMaterializedCycle
             : defaultTargetEnd;
 
-        await this.materializeOccurrences(
+        await materializeRecurringOccurrences(
           tx,
           saved,
           creditCard,
@@ -480,7 +460,7 @@ export class RecurringTransactionsService {
             currentCycle,
             DEFAULT_MATERIALIZATION_MONTHS - 1,
           );
-          await this.materializeOccurrences(
+          await materializeRecurringOccurrences(
             tx,
             saved,
             creditCard,
@@ -493,7 +473,7 @@ export class RecurringTransactionsService {
       return saved;
     });
 
-    return this.mapRecurringTransaction(updated);
+    return mapRecurringTransaction(updated);
   }
 
   async remove(
@@ -597,7 +577,7 @@ export class RecurringTransactionsService {
       return existing;
     });
 
-    return this.mapRecurringTransaction(recurring);
+    return mapRecurringTransaction(recurring);
   }
 
   /**
@@ -610,263 +590,12 @@ export class RecurringTransactionsService {
     targetYear: number,
     targetMonth: number,
   ): Promise<void> {
-    const today = getBusinessDateParts();
-    const maxAllowedTarget = addMonths(
-      { year: today.year, month: today.month },
-      MAX_LAZY_MATERIALIZATION_MONTHS_AHEAD,
+    await ensureRecurringMaterializedThrough(
+      this.prismaService,
+      userId,
+      targetYear,
+      targetMonth,
     );
-    const requestedTarget: MonthYear = {
-      year: targetYear,
-      month: targetMonth,
-    };
-    const effectiveTarget =
-      compareMonthYear(requestedTarget, maxAllowedTarget) > 0
-        ? maxAllowedTarget
-        : requestedTarget;
-
-    const activeRecurrings =
-      await this.prismaService.recurringTransaction.findMany({
-        where: {
-          userId,
-          isActive: true,
-        },
-        include: {
-          creditCard: true,
-        },
-      });
-
-    if (activeRecurrings.length === 0) {
-      return;
-    }
-
-    const recurringIds = activeRecurrings.map((item) => item.id);
-    const existingOccurrences = await this.prismaService.transaction.findMany({
-      where: {
-        recurringTransactionId: {
-          in: recurringIds,
-        },
-      },
-      select: {
-        recurringTransactionId: true,
-        invoiceStartYear: true,
-        invoiceStartMonth: true,
-      },
-    });
-
-    const latestByRecurring = new Map<string, MonthYear>();
-    for (const occ of existingOccurrences) {
-      if (
-        !occ.recurringTransactionId ||
-        !occ.invoiceStartYear ||
-        !occ.invoiceStartMonth
-      ) {
-        continue;
-      }
-
-      const cycle: MonthYear = {
-        year: occ.invoiceStartYear,
-        month: occ.invoiceStartMonth,
-      };
-      const currentLatest = latestByRecurring.get(occ.recurringTransactionId);
-      if (!currentLatest || compareMonthYear(cycle, currentLatest) > 0) {
-        latestByRecurring.set(occ.recurringTransactionId, cycle);
-      }
-    }
-
-    const toMaterialize = activeRecurrings.filter((recurring) => {
-      const startCycle: MonthYear = {
-        year: recurring.startDate.getUTCFullYear(),
-        month: recurring.startDate.getUTCMonth() + 1,
-      };
-
-      if (compareMonthYear(startCycle, effectiveTarget) > 0) {
-        return false;
-      }
-
-      if (recurring.endDate) {
-        const endCycle: MonthYear = {
-          year: recurring.endDate.getUTCFullYear(),
-          month: recurring.endDate.getUTCMonth() + 1,
-        };
-        const latest = latestByRecurring.get(recurring.id);
-        if (latest && compareMonthYear(latest, endCycle) >= 0) {
-          return false;
-        }
-      }
-
-      const latest = latestByRecurring.get(recurring.id);
-      return !latest || compareMonthYear(latest, effectiveTarget) < 0;
-    });
-
-    if (toMaterialize.length === 0) {
-      return;
-    }
-
-    await this.prismaService.$transaction(async (tx) => {
-      for (const recurring of toMaterialize) {
-        await this.materializeOccurrences(
-          tx,
-          recurring,
-          recurring.creditCard,
-          effectiveTarget,
-        );
-      }
-    });
-  }
-
-  private async materializeOccurrences(
-    tx: PrismaClientLike,
-    recurring: RecurringTransaction,
-    creditCard: CreditCard | null,
-    targetEndCycle: MonthYear,
-    minInvoiceCycle?: MonthYear,
-  ): Promise<void> {
-    const isCreditCard =
-      recurring.paymentMethod === PaymentMethod.CREDIT_CARD &&
-      recurring.creditCardId !== null &&
-      creditCard !== null;
-
-    const existingOccurrences = await tx.transaction.findMany({
-      where: {
-        recurringTransactionId: recurring.id,
-      },
-      select: {
-        invoiceStartYear: true,
-        invoiceStartMonth: true,
-      },
-    });
-
-    const existingKeys = new Set<string>();
-    for (const occ of existingOccurrences) {
-      if (occ.invoiceStartYear !== null && occ.invoiceStartMonth !== null) {
-        existingKeys.add(`${occ.invoiceStartYear}-${occ.invoiceStartMonth}`);
-      }
-    }
-
-    const start = new Date(recurring.startDate);
-    const startYear = start.getUTCFullYear();
-    const startMonth = start.getUTCMonth() + 1;
-    const endDate = recurring.endDate ? new Date(recurring.endDate) : null;
-
-    const transactionsToCreate: Prisma.TransactionCreateManyInput[] = [];
-    const installmentsToCreate: Prisma.InstallmentCreateManyInput[] = [];
-
-    // Iteramos meses de compra suficientes para alcançar targetEndCycle (limite de segurança: 120 meses)
-    for (let offset = 0; offset < 120; offset++) {
-      const purchaseMonthYear = addMonths(
-        { year: startYear, month: startMonth },
-        offset,
-      );
-      const clampedDay = clampDayToMonth(
-        recurring.billingDay,
-        purchaseMonthYear.month,
-        purchaseMonthYear.year,
-      );
-      const purchaseDate = new Date(
-        Date.UTC(
-          purchaseMonthYear.year,
-          purchaseMonthYear.month - 1,
-          clampedDay,
-        ),
-      );
-
-      if (endDate && purchaseDate > endDate) {
-        break;
-      }
-
-      const invoiceCycle =
-        isCreditCard && creditCard
-          ? calculateInvoiceCycle(
-              purchaseDate,
-              creditCard.closingDay,
-              creditCard.dueDay,
-            )
-          : purchaseMonthYear;
-
-      if (compareMonthYear(invoiceCycle, targetEndCycle) > 0) {
-        break;
-      }
-
-      if (
-        minInvoiceCycle &&
-        compareMonthYear(invoiceCycle, minInvoiceCycle) < 0
-      ) {
-        continue;
-      }
-
-      const key = `${invoiceCycle.year}-${invoiceCycle.month}`;
-      if (existingKeys.has(key)) {
-        continue;
-      }
-      existingKeys.add(key);
-
-      const transactionId = randomUUID();
-      transactionsToCreate.push({
-        id: transactionId,
-        userId: recurring.userId,
-        creditCardId: recurring.creditCardId,
-        categoryId: recurring.categoryId,
-        subcategoryId: recurring.subcategoryId ?? null,
-        recurringTransactionId: recurring.id,
-        description: recurring.description,
-        amount: recurring.amount,
-        transactionType: recurring.transactionType,
-        paymentMethod: recurring.paymentMethod,
-        purchaseDate,
-        installmentsCount: 1,
-        invoiceStartMonth: invoiceCycle.month,
-        invoiceStartYear: invoiceCycle.year,
-        notes: recurring.notes,
-      });
-
-      if (isCreditCard && recurring.creditCardId) {
-        installmentsToCreate.push({
-          transactionId,
-          userId: recurring.userId,
-          creditCardId: recurring.creditCardId,
-          amount: recurring.amount,
-          installmentNumber: 1,
-          totalInstallments: 1,
-          invoiceMonth: invoiceCycle.month,
-          invoiceYear: invoiceCycle.year,
-          status: InstallmentStatus.OPEN,
-        });
-      }
-    }
-
-    if (transactionsToCreate.length === 0) {
-      return;
-    }
-
-    await tx.transaction.createMany({
-      data: transactionsToCreate,
-      skipDuplicates: true,
-    });
-
-    if (installmentsToCreate.length > 0) {
-      const candidateIds = transactionsToCreate.map((item) => item.id as string);
-      const persistedTransactions = await tx.transaction.findMany({
-        where: {
-          id: {
-            in: candidateIds,
-          },
-        },
-        select: {
-          id: true,
-        },
-      });
-      const persistedIdSet = new Set(persistedTransactions.map((t) => t.id));
-      const safeInstallments = installmentsToCreate.filter((inst) =>
-        persistedIdSet.has(inst.transactionId),
-      );
-
-      if (safeInstallments.length > 0) {
-        await tx.installment.createMany({
-          data: safeInstallments,
-          skipDuplicates: true,
-        });
-      }
-    }
   }
 
   private findOwnedRecurringTransaction(
@@ -992,74 +721,5 @@ export class RecurringTransactionsService {
     }
 
     return creditCard;
-  }
-
-  private mapRecurringTransaction(
-    item: RecurringTransactionWithRelations,
-  ): RecurringTransactionResponse {
-    return {
-      id: item.id,
-      creditCardId: item.creditCardId,
-      categoryId: item.categoryId,
-      subcategoryId: item.subcategoryId,
-      description: item.description,
-      amount: this.decimalToNumber(item.amount),
-      transactionType: item.transactionType,
-      paymentMethod: item.paymentMethod,
-      billingDay: item.billingDay,
-      startDate: item.startDate,
-      endDate: item.endDate,
-      isActive: item.isActive,
-      canceledAt: item.canceledAt,
-      notes: item.notes,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      category: this.mapCategory(item.category),
-      subcategory: item.subcategory ? this.mapCategory(item.subcategory) : null,
-      creditCard: this.mapCreditCard(item.creditCard),
-    };
-  }
-
-  private mapCategory(category: Category): CategoryResponse {
-    return {
-      id: category.id,
-      name: category.name,
-      icon: category.icon,
-      color: category.color,
-      type: category.type,
-      parentId: category.parentId,
-      createdAt: category.createdAt,
-      updatedAt: category.updatedAt,
-    };
-  }
-
-  private mapCreditCard(creditCard: CreditCard | null): CreditCardResponse | null {
-    if (!creditCard) {
-      return null;
-    }
-
-    return {
-      id: creditCard.id,
-      name: creditCard.name,
-      lastFourDigits: creditCard.lastFourDigits,
-      limitAmount: this.decimalToNumber(creditCard.limitAmount),
-      closingDay: creditCard.closingDay,
-      dueDay: creditCard.dueDay,
-      color: creditCard.color,
-      isActive: creditCard.isActive,
-      createdAt: creditCard.createdAt,
-      updatedAt: creditCard.updatedAt,
-    };
-  }
-
-  private toMoneyDecimal(value: number): Prisma.Decimal {
-    return new Prisma.Decimal(value).toDecimalPlaces(
-      2,
-      Prisma.Decimal.ROUND_HALF_UP,
-    );
-  }
-
-  private decimalToNumber(value: Prisma.Decimal): number {
-    return value.toNumber();
   }
 }

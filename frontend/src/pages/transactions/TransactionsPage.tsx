@@ -1,22 +1,21 @@
+import {
+  CalendarClock,
+  CreditCard,
+  Edit3,
+  LayoutGrid,
+  Repeat,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { AuthMessage } from '@/components/auth/AuthMessage';
 import { ActionSheet } from '@/components/modals/ActionSheet';
 import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { RecurringDeleteDialog } from '@/components/transactions/RecurringDeleteDialog';
-import { TransactionGroup } from '@/components/transactions/TransactionGroup';
 import { type TransactionListItemData } from '@/components/transactions/TransactionListItem';
-import {
-  TransactionsFilters,
-  type TransactionFilter,
-} from '@/components/transactions/TransactionsFilters';
-import {
-  TransactionsSummary,
-  type TransactionsSummaryData,
-} from '@/components/transactions/TransactionsSummary';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { type TransactionFilter } from '@/components/transactions/TransactionsFilters';
+import { type TransactionsSummaryData } from '@/components/transactions/TransactionsSummary';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNewPurchaseDialog } from '@/hooks/useNewPurchaseDialog';
 import { useDeleteRecurringTransactionMutation } from '@/hooks/useRecurringTransactionsQuery';
@@ -25,266 +24,15 @@ import {
   useDeleteTransactionMutation,
   useTransactionsInfiniteQuery,
 } from '@/hooks/useTransactionsQuery';
-import {
-  type PaymentMethod,
-  type TransactionFilters as ApiTransactionFilters,
-  type Transaction,
-} from '@/types/transaction';
+import { type Transaction } from '@/types/transaction';
 import { getApiErrorMessage } from '@/utils/apiError';
-import {
-  CalendarClock,
-  CreditCard,
-  Edit3,
-  LayoutGrid,
-  LoaderCircle,
-  Repeat,
-  Search,
-  Trash2,
-  Wallet,
-} from 'lucide-react';
 import { TransactionsDesktopView } from './TransactionsDesktopView';
-
-type FeedbackMessage = {
-  tone: 'error' | 'success' | 'info';
-  message: string;
-} | null;
-
-type TransactionGroupData = {
-  key: 'future' | 'today' | 'yesterday' | 'week' | 'older';
-  label: string;
-  transactions: TransactionListItemData[];
-};
-
-const groupOrder: TransactionGroupData['key'][] = [
-  'future',
-  'today',
-  'yesterday',
-  'week',
-  'older',
-];
-
-const paymentMethodLabel: Record<PaymentMethod, string> = {
-  CREDIT_CARD: 'Cartão',
-  DEBIT: 'Débito',
-  CASH: 'Dinheiro',
-  PIX: 'Pix',
-  OTHER: 'Outro',
-};
-
-function getTomorrowIsoDate() {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function getFilterParams(
-  activeFilter: TransactionFilter,
-  debouncedSearch: string,
-): ApiTransactionFilters {
-  const baseParams: ApiTransactionFilters = {
-    includeFuture: activeFilter === 'future',
-  };
-
-  if (debouncedSearch) {
-    baseParams.search = debouncedSearch;
-  }
-
-  if (activeFilter === 'future') {
-    baseParams.startDate = getTomorrowIsoDate();
-    return baseParams;
-  }
-
-  if (activeFilter === 'income') {
-    return { ...baseParams, transactionType: 'INCOME' };
-  }
-
-  if (activeFilter === 'expense') {
-    return { ...baseParams, transactionType: 'EXPENSE' };
-  }
-
-  if (activeFilter === 'card') {
-    return { ...baseParams, paymentMethod: 'CREDIT_CARD' };
-  }
-
-  if (activeFilter === 'pix') {
-    return { ...baseParams, paymentMethod: 'PIX' };
-  }
-
-  return baseParams;
-}
-
-function parseDate(value: string) {
-  const [date] = value.split('T');
-  const [year, month, day] = date.split('-').map(Number);
-
-  return new Date(year, month - 1, day);
-}
-
-function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function isSameDay(firstDate: Date, secondDate: Date) {
-  return startOfDay(firstDate).getTime() === startOfDay(secondDate).getTime();
-}
-
-function getGroupKey(date: Date): TransactionGroupData['key'] {
-  const today = startOfDay(new Date());
-  const targetDate = startOfDay(date);
-  const dayDiff = Math.round(
-    (today.getTime() - targetDate.getTime()) / 86_400_000,
-  );
-
-  if (dayDiff < 0) {
-    return 'future';
-  }
-
-  if (dayDiff === 0) {
-    return 'today';
-  }
-
-  if (dayDiff === 1) {
-    return 'yesterday';
-  }
-
-  if (dayDiff > 1 && dayDiff <= 7) {
-    return 'week';
-  }
-
-  return 'older';
-}
-
-function getGroupLabel(key: TransactionGroupData['key']) {
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-
-  if (key === 'future') {
-    return 'Futuros / Agendados';
-  }
-
-  if (key === 'today') {
-    return `Hoje, ${formatLongDate(today)}`;
-  }
-
-  if (key === 'yesterday') {
-    return `Ontem, ${formatLongDate(yesterday)}`;
-  }
-
-  if (key === 'week') {
-    return 'Esta semana';
-  }
-
-  return 'Anteriores';
-}
-
-function formatLongDate(date: Date) {
-  return date.toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: 'long',
-  });
-}
-
-function formatDateLabel(value: string) {
-  const date = parseDate(value);
-
-  return `${String(date.getDate()).padStart(2, '0')}/${String(
-    date.getMonth() + 1,
-  ).padStart(2, '0')}/${date.getFullYear()}`;
-}
-
-function getTimeLabel(transaction: Transaction) {
-  if (transaction.createdAt) {
-    const createdAt = new Date(transaction.createdAt);
-    const purchaseDate = parseDate(transaction.purchaseDate);
-
-    if (isSameDay(createdAt, purchaseDate)) {
-      return createdAt.toLocaleTimeString('pt-BR', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    }
-  }
-
-  return formatDateLabel(transaction.purchaseDate);
-}
-
-function getPaymentLabel(transaction: Transaction) {
-  if (transaction.creditCard?.name) {
-    return transaction.creditCard.name;
-  }
-
-  return paymentMethodLabel[transaction.paymentMethod] ?? transaction.paymentMethod;
-}
-
-function toListItem(transaction: Transaction): TransactionListItemData {
-  return {
-    id: transaction.id,
-    description: transaction.description,
-    categoryName: transaction.category?.name ?? 'Categoria',
-    subcategoryName: transaction.subcategory?.name,
-    categoryIcon: transaction.category?.icon,
-    categoryColor: transaction.category?.color,
-    paymentLabel: getPaymentLabel(transaction),
-    paymentMethod: transaction.paymentMethod,
-    amount: Math.abs(transaction.amount),
-    transactionType: transaction.transactionType,
-    timeLabel: getTimeLabel(transaction),
-    isRecurring: Boolean(transaction.recurringTransactionId),
-    recurringTransactionId: transaction.recurringTransactionId,
-  };
-}
-
-function groupTransactions(transactions: Transaction[]) {
-  const groupedTransactions = new Map<
-    TransactionGroupData['key'],
-    TransactionListItemData[]
-  >();
-
-  for (const transaction of transactions) {
-    const groupKey = getGroupKey(parseDate(transaction.purchaseDate));
-    const currentTransactions = groupedTransactions.get(groupKey) ?? [];
-    groupedTransactions.set(groupKey, [...currentTransactions, toListItem(transaction)]);
-  }
-
-  return groupOrder
-    .map((groupKey) => ({
-      key: groupKey,
-      label: getGroupLabel(groupKey),
-      transactions: groupedTransactions.get(groupKey) ?? [],
-    }))
-    .filter((group) => group.transactions.length > 0);
-}
-
-function TransactionsLoadingState() {
-  return (
-    <div className="space-y-4" aria-label="Carregando movimentações">
-      {[0, 1].map((group) => (
-        <section key={group} className="space-y-2">
-          <div className="h-4 w-32 animate-pulse rounded-full bg-app-elevated" />
-          <div className="overflow-hidden rounded-2xl border border-app-border bg-app-surface/75 shadow-lg shadow-black/15">
-            {[0, 1, 2].map((item) => (
-              <div
-                key={item}
-                className="grid min-h-[4.35rem] grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-app-border/80 px-2.5 py-2.5 last:border-b-0"
-              >
-                <div className="h-10 w-10 animate-pulse rounded-full bg-app-elevated" />
-                <div className="min-w-0 space-y-2">
-                  <div className="h-3 w-32 animate-pulse rounded-full bg-app-elevated" />
-                  <div className="h-2.5 w-40 animate-pulse rounded-full bg-app-elevated" />
-                </div>
-                <div className="ml-auto h-3 w-16 animate-pulse rounded-full bg-app-elevated" />
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
+import { TransactionsMobileView } from './TransactionsMobileView';
+import {
+  getFilterParams,
+  groupTransactions,
+  type TransactionFeedbackMessage,
+} from './transactionsViewHelpers';
 
 export function TransactionsPage() {
   const navigate = useNavigate();
@@ -299,10 +47,10 @@ export function TransactionsPage() {
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [recurringDeleteDialogOpen, setRecurringDeleteDialogOpen] = useState(false);
-  const deleteRecurringTransactionMutation = useDeleteRecurringTransactionMutation();
+  const [recurringDeleteDialogOpen, setRecurringDeleteDialogOpen] =
+    useState(false);
   const [feedbackMessage, setFeedbackMessage] =
-    useState<FeedbackMessage>(null);
+    useState<TransactionFeedbackMessage>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -320,6 +68,8 @@ export function TransactionsPage() {
   );
   const transactionsQuery = useTransactionsInfiniteQuery(activeFilterParams);
   const deleteTransactionMutation = useDeleteTransactionMutation();
+  const deleteRecurringTransactionMutation =
+    useDeleteRecurringTransactionMutation();
 
   const transactions = useMemo(
     () =>
@@ -336,7 +86,9 @@ export function TransactionsPage() {
   };
   const loading = transactionsQuery.isPending;
   const loadingMore = transactionsQuery.isFetchingNextPage;
-  const deleting = deleteTransactionMutation.isPending || deleteRecurringTransactionMutation.isPending;
+  const deleting =
+    deleteTransactionMutation.isPending ||
+    deleteRecurringTransactionMutation.isPending;
   const loadError =
     transactions.length === 0 && transactionsQuery.isError
       ? getApiErrorMessage(transactionsQuery.error)
@@ -448,14 +200,14 @@ export function TransactionsPage() {
         includeCurrentMonth,
       });
       setFeedbackMessage({
-        tone: "success",
+        tone: 'success',
         message: includeCurrentMonth
-          ? "Recorrência cancelada e cobrança do mês removida."
-          : "Recorrência cancelada. Cobranças futuras foram removidas.",
+          ? 'Recorrência cancelada e cobrança do mês removida.'
+          : 'Recorrência cancelada. Cobranças futuras foram removidas.',
       });
       setSelectedTransaction(null);
     } catch (error) {
-      setFeedbackMessage({ tone: "error", message: getApiErrorMessage(error) });
+      setFeedbackMessage({ tone: 'error', message: getApiErrorMessage(error) });
     }
   }
 
@@ -503,91 +255,32 @@ export function TransactionsPage() {
           onSearchChange={setSearchTerm}
         />
       ) : (
-        <div className="mx-auto w-full max-w-md space-y-4">
-          <header className="space-y-1">
-            <h1 className="text-[1.36rem] font-bold leading-tight text-app-text">
-              Movimentações
-            </h1>
-            <p className="text-[0.8rem] leading-5 text-app-muted">
-              Todas as suas entradas e saídas
-            </p>
-          </header>
-
-          {feedbackMessage ? (
-            <AuthMessage tone={feedbackMessage.tone}>
-              {feedbackMessage.message}
-            </AuthMessage>
-          ) : null}
-
-          <TransactionsSummary summary={summary} loading={loading} />
-
-          <TransactionsFilters
-            searchTerm={searchTerm}
-            activeFilter={activeFilter}
-            onSearchChange={setSearchTerm}
-            onFilterChange={setActiveFilter}
-            onAdvancedFiltersClick={() => setFiltersSheetOpen(true)}
-          />
-
-          {loading ? (
-            <TransactionsLoadingState />
-          ) : loadError ? (
-            <EmptyState
-              title="Não foi possível carregar as movimentações"
-              description={loadError}
-              icon={<LoaderCircle aria-hidden="true" className="h-5 w-5" />}
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void transactionsQuery.refetch()}
-                >
-                  Tentar novamente
-                </Button>
-              }
-            />
-          ) : transactionGroups.length > 0 ? (
-            <div className="space-y-4">
-              {transactionGroups.map((group) => (
-                <TransactionGroup
-                  key={group.key}
-                  label={group.label}
-                  transactions={group.transactions}
-                  onMenuClick={handleMenuClick}
-                />
-              ))}
-
-              {hasMoreTransactions ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="h-10 w-full rounded-2xl border-accent-border bg-accent-surface/60 text-[0.8rem] font-semibold text-accent-text hover:bg-accent-surface"
-                  disabled={loadingMore}
-                  onClick={() => void handleLoadMoreClick()}
-                >
-                  {loadingMore ? 'Carregando...' : 'Carregar mais'}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <EmptyState
-              title="Nenhuma movimentação encontrada"
-              description="Registre sua primeira compra para começar."
-              icon={<Search aria-hidden="true" className="h-5 w-5" />}
-              action={
-                <Button type="button" size="sm" onClick={handleCreateClick}>
-                  Novo lançamento
-                </Button>
-              }
-            />
-          )}
-        </div>
+        <TransactionsMobileView
+          activeFilter={activeFilter}
+          feedbackMessage={feedbackMessage}
+          groups={transactionGroups}
+          hasMoreTransactions={hasMoreTransactions}
+          loadError={loadError}
+          loading={loading}
+          loadingMore={loadingMore}
+          searchTerm={searchTerm}
+          summary={summary}
+          onAdvancedFiltersClick={() => setFiltersSheetOpen(true)}
+          onCreateClick={handleCreateClick}
+          onFilterChange={setActiveFilter}
+          onLoadMore={() => void handleLoadMoreClick()}
+          onMenuClick={handleMenuClick}
+          onRetry={() => void transactionsQuery.refetch()}
+          onSearchChange={setSearchTerm}
+        />
       )}
 
       <ActionSheet
         open={actionSheetOpen}
         onOpenChange={setActionSheetOpen}
-        title={selectedTransaction ? selectedTransaction.description : 'Movimentação'}
+        title={
+          selectedTransaction ? selectedTransaction.description : 'Movimentação'
+        }
         actions={
           selectedTransaction?.recurringTransactionId
             ? [
@@ -654,7 +347,7 @@ export function TransactionsPage() {
       <RecurringDeleteDialog
         open={recurringDeleteDialogOpen}
         onOpenChange={setRecurringDeleteDialogOpen}
-        transactionDescription={selectedTransaction?.description ?? ""}
+        transactionDescription={selectedTransaction?.description ?? ''}
         confirming={deleteRecurringTransactionMutation.isPending}
         onConfirm={handleConfirmRecurringDelete}
       />

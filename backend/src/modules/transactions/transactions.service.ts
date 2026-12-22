@@ -9,10 +9,6 @@ import {
   PaymentMethod,
   Prisma,
   TransactionType,
-  type Category,
-  type CreditCard,
-  type Installment,
-  type Transaction,
 } from '@prisma/client';
 
 import { getBusinessDateParts } from '../../common/date/business-date.util';
@@ -22,132 +18,37 @@ import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { QueryMonthlyExpensesByCategoryDto } from './dto/query-monthly-expenses-by-category.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
+import { queryMonthlyExpensesByCategory } from './transactions-analytics.helper';
+import {
+  buildInstallments,
+  decimalToRoundedNumber,
+  mapTransaction,
+  mapTransactionListItem,
+  shouldRebuildInstallments,
+  toMoneyDecimal,
+} from './transactions.mapper';
+import {
+  TRANSACTION_DETAIL_INCLUDE,
+  TRANSACTION_LIST_INCLUDE,
+  type MonthlyExpensesByCategoryResponse,
+  type PaginatedTransactionsResponse,
+  type TransactionResponse,
+  type TransactionWithRelations,
+} from './transactions.types';
 
-type CategoryResponse = Omit<Category, 'userId'>;
-
-type CreditCardResponse = Omit<CreditCard, 'limitAmount' | 'userId'> & {
-  limitAmount: number;
-};
-
-type InstallmentResponse = Omit<Installment, 'amount' | 'userId'> & {
-  amount: number;
-};
-
-type TransactionListWithRelations = Transaction & {
-  category: Category;
-  subcategory: Category | null;
-  creditCard: CreditCard | null;
-};
-
-type TransactionWithRelations = TransactionListWithRelations & {
-  installments: Installment[];
-};
-
-export type TransactionResponse = Omit<Transaction, 'amount' | 'userId'> & {
-  amount: number;
-  category: CategoryResponse;
-  subcategory: CategoryResponse | null;
-  creditCard: CreditCardResponse | null;
-  installments: InstallmentResponse[];
-};
-
-export type TransactionsSummaryResponse = {
-  income: number;
-  expense: number;
-  balance: number;
-};
-
-export type PaginatedTransactionsResponse = {
-  items: TransactionResponse[];
-  meta: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-  summary: TransactionsSummaryResponse;
-};
-
-export type MonthlySubcategoryExpenseResponse = {
-  id: string | null;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  amount: number;
-  percentageOfCategory: number;
-  percentageOfMonth: number;
-  categoryId: string;
-  categoryName: string;
-};
-
-export type MonthlyCategoryExpenseResponse = {
-  id: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  amount: number;
-  percentage: number;
-  subcategories: MonthlySubcategoryExpenseResponse[];
-};
-
-export type MonthlyExpensesByCategoryResponse = {
-  month: number;
-  year: number;
-  total: number;
-  categories: MonthlyCategoryExpenseResponse[];
-};
-
-type CategorySummaryPick = {
-  id: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-};
-
-type SubcategoryGroupAccumulator = {
-  id: string | null;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  amount: Prisma.Decimal;
-};
-
-type CategoryGroupAccumulator = {
-  id: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  amount: Prisma.Decimal;
-  subcategories: Map<string, SubcategoryGroupAccumulator>;
-};
-
-type GroupedCategoryExpenseRow = {
-  category_id: string;
-  subcategory_id: string | null;
-  total_amount: Prisma.Decimal | string | number | null;
-};
-
-const NO_SUBCATEGORY_KEY = '__none__';
-const NO_SUBCATEGORY_LABEL = 'Sem subcategoria';
+export type {
+  MonthlyCategoryExpenseResponse,
+  MonthlyExpensesByCategoryResponse,
+  MonthlySubcategoryExpenseResponse,
+  PaginatedTransactionsResponse,
+  TransactionResponse,
+  TransactionsSummaryResponse,
+} from './transactions.types';
 
 @Injectable()
 export class TransactionsService {
-  private readonly transactionListInclude = {
-    category: true,
-    subcategory: true,
-    creditCard: true,
-  } satisfies Prisma.TransactionInclude;
-
-  private readonly transactionInclude = {
-    category: true,
-    subcategory: true,
-    creditCard: true,
-    installments: {
-      orderBy: {
-        installmentNumber: 'asc',
-      },
-    },
-  } satisfies Prisma.TransactionInclude;
+  private readonly transactionListInclude = TRANSACTION_LIST_INCLUDE;
+  private readonly transactionInclude = TRANSACTION_DETAIL_INCLUDE;
 
   constructor(
     private readonly prismaService: PrismaService,
@@ -177,7 +78,7 @@ export class TransactionsService {
       );
     }
 
-    const amount = this.toMoneyDecimal(dto.amount);
+    const amount = toMoneyDecimal(dto.amount);
     const isCreditCard = dto.paymentMethod === PaymentMethod.CREDIT_CARD;
     const installmentsCount = isCreditCard ? (dto.installmentsCount ?? 1) : 1;
     let creditCardId: string | null = null;
@@ -222,7 +123,7 @@ export class TransactionsService {
           invoiceStartMonth !== null &&
           invoiceStartYear !== null
             ? {
-                create: this.buildInstallments({
+                create: buildInstallments({
                   userId,
                   creditCardId,
                   amount,
@@ -236,7 +137,7 @@ export class TransactionsService {
       include: this.transactionInclude,
     });
 
-    return this.mapTransaction(transaction);
+    return mapTransaction(transaction);
   }
 
   async findAll(
@@ -343,7 +244,7 @@ export class TransactionsService {
 
     return {
       items: transactions.map((transaction) =>
-        this.mapTransactionListItem(transaction),
+        mapTransactionListItem(transaction),
       ),
       meta: {
         total,
@@ -352,9 +253,9 @@ export class TransactionsService {
         totalPages: Math.ceil(total / limit),
       },
       summary: {
-        income: this.decimalToRoundedNumber(incomeDecimal),
-        expense: this.decimalToRoundedNumber(expenseDecimal),
-        balance: this.decimalToRoundedNumber(balanceDecimal),
+        income: decimalToRoundedNumber(incomeDecimal),
+        expense: decimalToRoundedNumber(expenseDecimal),
+        balance: decimalToRoundedNumber(balanceDecimal),
       },
     };
   }
@@ -373,215 +274,12 @@ export class TransactionsService {
       month,
     );
 
-    const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
-    const startOfNextMonth = new Date(Date.UTC(year, month, 1));
-
-    const [nonCardGrouped, cardInstallmentsGrouped] = await Promise.all([
-      this.prismaService.transaction.groupBy({
-        by: ['categoryId', 'subcategoryId'],
-        where: {
-          userId,
-          transactionType: TransactionType.EXPENSE,
-          paymentMethod: {
-            not: PaymentMethod.CREDIT_CARD,
-          },
-          purchaseDate: {
-            gte: startOfMonth,
-            lt: startOfNextMonth,
-          },
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-      this.prismaService.$queryRaw<GroupedCategoryExpenseRow[]>(Prisma.sql`
-        SELECT
-          t.category_id,
-          t.subcategory_id,
-          SUM(i.amount) AS total_amount
-        FROM installments i
-        INNER JOIN transactions t ON t.id = i.transaction_id
-        WHERE i.user_id = CAST(${userId} AS uuid)
-          AND i.invoice_month = ${month}
-          AND i.invoice_year = ${year}
-          AND i.status <> 'CANCELED'::installment_status
-          AND t.user_id = CAST(${userId} AS uuid)
-          AND t.transaction_type = 'EXPENSE'::transaction_type
-          AND t.payment_method = 'CREDIT_CARD'::payment_method
-        GROUP BY t.category_id, t.subcategory_id
-      `),
-    ]);
-
-    const categoryIdsToLoad = new Set<string>();
-    for (const row of nonCardGrouped) {
-      categoryIdsToLoad.add(row.categoryId);
-      if (row.subcategoryId) {
-        categoryIdsToLoad.add(row.subcategoryId);
-      }
-    }
-    for (const row of cardInstallmentsGrouped) {
-      categoryIdsToLoad.add(row.category_id);
-      if (row.subcategory_id) {
-        categoryIdsToLoad.add(row.subcategory_id);
-      }
-    }
-
-    const categoriesList =
-      categoryIdsToLoad.size > 0
-        ? await this.prismaService.category.findMany({
-            where: {
-              userId,
-              id: {
-                in: Array.from(categoryIdsToLoad),
-              },
-            },
-            select: {
-              id: true,
-              name: true,
-              color: true,
-              icon: true,
-            },
-          })
-        : [];
-
-    const categoryMap = new Map<string, CategorySummaryPick>(
-      categoriesList.map((item) => [item.id, item]),
-    );
-
-    const categoryGroups = new Map<string, CategoryGroupAccumulator>();
-    let totalDecimal = new Prisma.Decimal(0);
-
-    const accumulateExpense = (
-      amount: Prisma.Decimal,
-      category: CategorySummaryPick,
-      subcategory: CategorySummaryPick | null,
-    ) => {
-      if (amount.lte(0)) {
-        return;
-      }
-
-      totalDecimal = totalDecimal.plus(amount);
-
-      let categoryGroup = categoryGroups.get(category.id);
-      if (!categoryGroup) {
-        categoryGroup = {
-          id: category.id,
-          name: category.name,
-          color: category.color,
-          icon: category.icon,
-          amount: new Prisma.Decimal(0),
-          subcategories: new Map<string, SubcategoryGroupAccumulator>(),
-        };
-        categoryGroups.set(category.id, categoryGroup);
-      }
-
-      categoryGroup.amount = categoryGroup.amount.plus(amount);
-
-      const subcategoryKey = subcategory?.id ?? NO_SUBCATEGORY_KEY;
-      let subcategoryGroup = categoryGroup.subcategories.get(subcategoryKey);
-
-      if (!subcategoryGroup) {
-        subcategoryGroup = {
-          id: subcategory?.id ?? null,
-          name: subcategory?.name ?? NO_SUBCATEGORY_LABEL,
-          color: subcategory?.color ?? null,
-          icon: subcategory?.icon ?? null,
-          amount: new Prisma.Decimal(0),
-        };
-        categoryGroup.subcategories.set(subcategoryKey, subcategoryGroup);
-      }
-
-      subcategoryGroup.amount = subcategoryGroup.amount.plus(amount);
-    };
-
-    for (const row of nonCardGrouped) {
-      const category = categoryMap.get(row.categoryId);
-      if (!category || !row._sum.amount) {
-        continue;
-      }
-      const subcategory = row.subcategoryId
-        ? (categoryMap.get(row.subcategoryId) ?? null)
-        : null;
-      accumulateExpense(row._sum.amount, category, subcategory);
-    }
-
-    for (const row of cardInstallmentsGrouped) {
-      const category = categoryMap.get(row.category_id);
-      if (!category || row.total_amount === null || row.total_amount === undefined) {
-        continue;
-      }
-      const amountDecimal =
-        row.total_amount instanceof Prisma.Decimal
-          ? row.total_amount
-          : new Prisma.Decimal(row.total_amount);
-      const subcategory = row.subcategory_id
-        ? (categoryMap.get(row.subcategory_id) ?? null)
-        : null;
-      accumulateExpense(amountDecimal, category, subcategory);
-    }
-
-    const categories: MonthlyCategoryExpenseResponse[] = Array.from(
-      categoryGroups.values(),
-    )
-      .sort((left, right) => {
-        const diff = right.amount.comparedTo(left.amount);
-        return diff !== 0 ? diff : left.name.localeCompare(right.name, 'pt-BR');
-      })
-      .map((categoryGroup) => {
-        const subcategories: MonthlySubcategoryExpenseResponse[] = Array.from(
-          categoryGroup.subcategories.values(),
-        )
-          .sort((left, right) => {
-            const diff = right.amount.comparedTo(left.amount);
-            if (diff !== 0) {
-              return diff;
-            }
-            if (left.id === null && right.id !== null) {
-              return 1;
-            }
-            if (left.id !== null && right.id === null) {
-              return -1;
-            }
-            return left.name.localeCompare(right.name, 'pt-BR');
-          })
-          .map((subcategoryGroup) => ({
-            id: subcategoryGroup.id,
-            name: subcategoryGroup.name,
-            color: subcategoryGroup.color,
-            icon: subcategoryGroup.icon,
-            amount: this.decimalToRoundedNumber(subcategoryGroup.amount),
-            percentageOfCategory: this.calculatePercentage(
-              subcategoryGroup.amount,
-              categoryGroup.amount,
-            ),
-            percentageOfMonth: this.calculatePercentage(
-              subcategoryGroup.amount,
-              totalDecimal,
-            ),
-            categoryId: categoryGroup.id,
-            categoryName: categoryGroup.name,
-          }));
-
-        return {
-          id: categoryGroup.id,
-          name: categoryGroup.name,
-          color: categoryGroup.color,
-          icon: categoryGroup.icon,
-          amount: this.decimalToRoundedNumber(categoryGroup.amount),
-          percentage: this.calculatePercentage(
-            categoryGroup.amount,
-            totalDecimal,
-          ),
-          subcategories,
-        };
-      });
-
-    return {
+    return queryMonthlyExpensesByCategory(
+      this.prismaService,
+      userId,
       month,
       year,
-      total: this.decimalToRoundedNumber(totalDecimal),
-      categories,
-    };
+    );
   }
 
   async findOne(userId: string, id: string): Promise<TransactionResponse> {
@@ -591,7 +289,7 @@ export class TransactionsService {
       throw new NotFoundException('Transaction not found.');
     }
 
-    return this.mapTransaction(transaction);
+    return mapTransaction(transaction);
   }
 
   async update(
@@ -643,7 +341,7 @@ export class TransactionsService {
 
     const amount =
       dto.amount !== undefined
-        ? this.toMoneyDecimal(dto.amount)
+        ? toMoneyDecimal(dto.amount)
         : existingTransaction.amount;
     const isCreditCard = paymentMethod === PaymentMethod.CREDIT_CARD;
     const installmentsCount = isCreditCard
@@ -671,24 +369,21 @@ export class TransactionsService {
       }
     }
 
-    const shouldRebuildInstallments = this.shouldRebuildInstallments(
-      existingTransaction,
-      {
-        amount,
-        creditCardId,
-        installmentsCount,
-        invoiceStartMonth,
-        invoiceStartYear,
-        paymentMethod,
-      },
-    );
+    const shouldRebuild = shouldRebuildInstallments(existingTransaction, {
+      amount,
+      creditCardId,
+      installmentsCount,
+      invoiceStartMonth,
+      invoiceStartYear,
+      paymentMethod,
+    });
 
-    if (isCreditCard && shouldRebuildInstallments && creditCardId !== null) {
+    if (isCreditCard && shouldRebuild && creditCardId !== null) {
       await this.ensureActiveCreditCardBelongsToUser(userId, creditCardId);
     }
 
     const transaction = await this.prismaService.$transaction(async (tx) => {
-      if (shouldRebuildInstallments) {
+      if (shouldRebuild) {
         const currentInstallments = await tx.installment.findMany({
           where: { transactionId: id, userId },
           select: { status: true },
@@ -722,14 +417,14 @@ export class TransactionsService {
           invoiceStartMonth,
           invoiceStartYear,
           notes: dto.notes,
-          installments: shouldRebuildInstallments
+          installments: shouldRebuild
             ? isCreditCard &&
               creditCardId !== null &&
               invoiceStartMonth !== null &&
               invoiceStartYear !== null
               ? {
                   deleteMany: {},
-                  create: this.buildInstallments({
+                  create: buildInstallments({
                     userId,
                     creditCardId,
                     amount,
@@ -747,7 +442,7 @@ export class TransactionsService {
       });
     });
 
-    return this.mapTransaction(transaction);
+    return mapTransaction(transaction);
   }
 
   async remove(userId: string, id: string): Promise<TransactionResponse> {
@@ -783,7 +478,7 @@ export class TransactionsService {
       return existing;
     });
 
-    return this.mapTransaction(transaction);
+    return mapTransaction(transaction);
   }
 
   private findOwnedTransaction(
@@ -885,223 +580,5 @@ export class TransactionsService {
         'Income transactions cannot use the credit card payment method.',
       );
     }
-  }
-
-  private shouldRebuildInstallments(
-    transaction: TransactionWithRelations,
-    params: {
-      amount: Prisma.Decimal;
-      creditCardId: string | null;
-      installmentsCount: number;
-      invoiceStartMonth: number | null;
-      invoiceStartYear: number | null;
-      paymentMethod: PaymentMethod;
-    },
-  ): boolean {
-    return (
-      transaction.paymentMethod !== params.paymentMethod ||
-      !transaction.amount.equals(params.amount) ||
-      transaction.creditCardId !== params.creditCardId ||
-      transaction.installmentsCount !== params.installmentsCount ||
-      transaction.invoiceStartMonth !== params.invoiceStartMonth ||
-      transaction.invoiceStartYear !== params.invoiceStartYear
-    );
-  }
-
-  private buildInstallments(params: {
-    userId: string;
-    creditCardId: string;
-    amount: Prisma.Decimal;
-    installmentsCount: number;
-    invoiceStartMonth: number;
-    invoiceStartYear: number;
-  }): Prisma.InstallmentCreateWithoutTransactionInput[] {
-    const totalCents = params.amount.mul(100).toNumber();
-    const baseCents = Math.trunc(totalCents / params.installmentsCount);
-    const remainingCents = totalCents - baseCents * params.installmentsCount;
-
-    return Array.from({ length: params.installmentsCount }, (_, index) => {
-      const installmentCents =
-        index === params.installmentsCount - 1
-          ? baseCents + remainingCents
-          : baseCents;
-      const invoiceDate = this.calculateInvoiceDate(
-        params.invoiceStartMonth,
-        params.invoiceStartYear,
-        index,
-      );
-
-      return {
-        user: {
-          connect: {
-            id: params.userId,
-          },
-        },
-        creditCard: {
-          connect: {
-            id: params.creditCardId,
-          },
-        },
-        amount: new Prisma.Decimal(installmentCents).div(100),
-        installmentNumber: index + 1,
-        totalInstallments: params.installmentsCount,
-        invoiceMonth: invoiceDate.month,
-        invoiceYear: invoiceDate.year,
-        status: InstallmentStatus.OPEN,
-      };
-    });
-  }
-
-  private calculateInvoiceDate(
-    startMonth: number,
-    startYear: number,
-    installmentIndex: number,
-  ): { month: number; year: number } {
-    const zeroBasedMonth = startMonth - 1 + installmentIndex;
-
-    return {
-      month: (zeroBasedMonth % 12) + 1,
-      year: startYear + Math.floor(zeroBasedMonth / 12),
-    };
-  }
-
-  private toMoneyDecimal(value: number): Prisma.Decimal {
-    return new Prisma.Decimal(value).toDecimalPlaces(
-      2,
-      Prisma.Decimal.ROUND_HALF_UP,
-    );
-  }
-
-  private mapTransactionListItem(
-    transaction: TransactionListWithRelations,
-  ): TransactionResponse {
-    return {
-      id: transaction.id,
-      creditCardId: transaction.creditCardId,
-      categoryId: transaction.categoryId,
-      subcategoryId: transaction.subcategoryId,
-      recurringTransactionId: transaction.recurringTransactionId,
-      description: transaction.description,
-      amount: this.decimalToNumber(transaction.amount),
-      transactionType: transaction.transactionType,
-      paymentMethod: transaction.paymentMethod,
-      purchaseDate: transaction.purchaseDate,
-      installmentsCount: transaction.installmentsCount,
-      invoiceStartMonth: transaction.invoiceStartMonth,
-      invoiceStartYear: transaction.invoiceStartYear,
-      notes: transaction.notes,
-      createdAt: transaction.createdAt,
-      updatedAt: transaction.updatedAt,
-      category: this.mapCategory(transaction.category),
-      subcategory: transaction.subcategory
-        ? this.mapCategory(transaction.subcategory)
-        : null,
-      creditCard: this.mapCreditCard(transaction.creditCard),
-      installments: [],
-    };
-  }
-
-  private mapTransaction(
-    transaction: TransactionWithRelations,
-  ): TransactionResponse {
-    return {
-      id: transaction.id,
-      creditCardId: transaction.creditCardId,
-      categoryId: transaction.categoryId,
-      subcategoryId: transaction.subcategoryId,
-      recurringTransactionId: transaction.recurringTransactionId,
-      description: transaction.description,
-      amount: this.decimalToNumber(transaction.amount),
-      transactionType: transaction.transactionType,
-      paymentMethod: transaction.paymentMethod,
-      purchaseDate: transaction.purchaseDate,
-      installmentsCount: transaction.installmentsCount,
-      invoiceStartMonth: transaction.invoiceStartMonth,
-      invoiceStartYear: transaction.invoiceStartYear,
-      notes: transaction.notes,
-      createdAt: transaction.createdAt,
-      updatedAt: transaction.updatedAt,
-      category: this.mapCategory(transaction.category),
-      subcategory: transaction.subcategory
-        ? this.mapCategory(transaction.subcategory)
-        : null,
-      creditCard: this.mapCreditCard(transaction.creditCard),
-      installments: transaction.installments.map((installment) =>
-        this.mapInstallment(installment),
-      ),
-    };
-  }
-
-  private mapCategory(category: Category): CategoryResponse {
-    return {
-      id: category.id,
-      name: category.name,
-      icon: category.icon,
-      color: category.color,
-      type: category.type,
-      parentId: category.parentId,
-      createdAt: category.createdAt,
-      updatedAt: category.updatedAt,
-    };
-  }
-
-  private mapCreditCard(
-    creditCard: CreditCard | null,
-  ): CreditCardResponse | null {
-    if (!creditCard) {
-      return null;
-    }
-
-    return {
-      id: creditCard.id,
-      name: creditCard.name,
-      lastFourDigits: creditCard.lastFourDigits,
-      limitAmount: this.decimalToNumber(creditCard.limitAmount),
-      closingDay: creditCard.closingDay,
-      dueDay: creditCard.dueDay,
-      color: creditCard.color,
-      isActive: creditCard.isActive,
-      createdAt: creditCard.createdAt,
-      updatedAt: creditCard.updatedAt,
-    };
-  }
-
-  private mapInstallment(installment: Installment): InstallmentResponse {
-    return {
-      id: installment.id,
-      transactionId: installment.transactionId,
-      creditCardId: installment.creditCardId,
-      amount: this.decimalToNumber(installment.amount),
-      installmentNumber: installment.installmentNumber,
-      totalInstallments: installment.totalInstallments,
-      invoiceMonth: installment.invoiceMonth,
-      invoiceYear: installment.invoiceYear,
-      status: installment.status,
-      createdAt: installment.createdAt,
-      updatedAt: installment.updatedAt,
-    };
-  }
-
-  private decimalToNumber(value: Prisma.Decimal): number {
-    return value.toNumber();
-  }
-
-  private decimalToRoundedNumber(value: Prisma.Decimal): number {
-    return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
-  }
-
-  private calculatePercentage(
-    part: Prisma.Decimal,
-    whole: Prisma.Decimal,
-  ): number {
-    if (whole.lte(0)) {
-      return 0;
-    }
-
-    return part
-      .div(whole)
-      .mul(100)
-      .toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP)
-      .toNumber();
   }
 }
