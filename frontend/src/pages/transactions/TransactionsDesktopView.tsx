@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { formatSignedBalance, formatTransactionAmount } from '@/utils/currency';
 import { type PaymentMethod } from '@/types/transaction';
 
 export type DesktopTransactionGroup = {
@@ -266,8 +267,9 @@ function DesktopTransactionsSummary({
                   isDanger && 'text-danger-text',
                 )}
               >
-                {isNegativeBalance ? '-' : ''}
-                {formatCurrency(Math.abs(item.value))}
+                {item.tone === 'balance'
+                  ? formatSignedBalance(item.value, formatCurrency)
+                  : formatCurrency(Math.abs(item.value))}
               </p>
             </div>
           </article>
@@ -456,7 +458,7 @@ function DesktopTransactionRow({
           isIncome ? 'text-success-text' : 'text-danger-text',
         )}
       >
-        {isIncome ? '+' : '-'} {formatCurrency(Math.abs(transaction.amount))}
+        {formatTransactionAmount(transaction.amount, isIncome, formatCurrency)}
       </p>
 
       <div

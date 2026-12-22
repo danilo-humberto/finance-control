@@ -109,6 +109,12 @@ describe('Health route (e2e)', () => {
 
     return request(httpServer).get('/invoices').expect(401);
   });
+
+  it('GET /recurring-transactions without token returns unauthorized', () => {
+    const httpServer = app.getHttpServer() as Server;
+
+    return request(httpServer).get('/recurring-transactions').expect(401);
+  });
 });
 
 describe('Security & UUID validation (e2e)', () => {
@@ -164,5 +170,54 @@ describe('Security & UUID validation (e2e)', () => {
     await request(httpServer).get('/credit-cards/not-a-uuid').expect(400);
     await request(httpServer).patch('/credit-cards/not-a-uuid').send({}).expect(400);
     await request(httpServer).delete('/credit-cards/not-a-uuid').expect(400);
+
+    await request(httpServer).get('/recurring-transactions/not-a-uuid').expect(400);
+    await request(httpServer)
+      .patch('/recurring-transactions/not-a-uuid')
+      .send({})
+      .expect(400);
+    await request(httpServer)
+      .delete('/recurring-transactions/not-a-uuid')
+      .expect(400);
+  });
+
+  it('rejects monetary amounts that overflow Decimal(12,2) with 400 Bad Request', async () => {
+    const httpServer = app.getHttpServer() as Server;
+    const validUuid = '22222222-2222-4222-8222-222222222222';
+
+    await request(httpServer)
+      .post('/transactions')
+      .send({
+        categoryId: validUuid,
+        description: 'Overflow test',
+        amount: 10_000_000_000,
+        transactionType: 'EXPENSE',
+        paymentMethod: 'PIX',
+        purchaseDate: '2026-04-10',
+      })
+      .expect(400);
+
+    await request(httpServer)
+      .post('/recurring-transactions')
+      .send({
+        categoryId: validUuid,
+        description: 'Recurring overflow test',
+        amount: 10_000_000_000,
+        transactionType: 'EXPENSE',
+        paymentMethod: 'PIX',
+        billingDay: 10,
+        startDate: '2026-04-10T12:00:00.000Z',
+      })
+      .expect(400);
+
+    await request(httpServer)
+      .post('/credit-cards')
+      .send({
+        name: 'Overflow Card',
+        limitAmount: 10_000_000_000,
+        closingDay: 10,
+        dueDay: 17,
+      })
+      .expect(400);
   });
 });

@@ -6,7 +6,12 @@ import {
   type ReactNode,
 } from 'react';
 
-export type CurrencyPreference = 'BRL' | 'USD' | 'EUR';
+import {
+  createCurrencyFormatter,
+  type CurrencyCode,
+} from '@/utils/currency';
+
+export type CurrencyPreference = CurrencyCode;
 export type DateFormatPreference = 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'yyyy-MM-dd';
 
 export type GeneralPreferences = {
@@ -31,12 +36,6 @@ const storageKey = 'finance-control-general-preferences';
 const defaultPreferences: GeneralPreferences = {
   currency: 'BRL',
   dateFormat: 'dd/MM/yyyy',
-};
-
-const currencyLocales: Record<CurrencyPreference, string> = {
-  BRL: 'pt-BR',
-  USD: 'en-US',
-  EUR: 'de-DE',
 };
 
 export const PreferencesContext = createContext<
@@ -135,11 +134,7 @@ export function PreferencesProvider({ children }: PreferencesProviderProps) {
   );
 
   const currencyFormatter = useMemo(
-    () =>
-      new Intl.NumberFormat(currencyLocales[preferences.currency], {
-        style: 'currency',
-        currency: preferences.currency,
-      }),
+    () => createCurrencyFormatter(preferences.currency),
     [preferences.currency],
   );
 

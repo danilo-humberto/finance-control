@@ -28,6 +28,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:integration": "node -e \"const fs = require('fs'); if (fs.existsSync('.env.local')) { require('dotenv').config({ path: '.env.local', override: true }); } require('child_process').execSync('npx jest --config ./test/jest-integration.json --runInBand', { stdio: 'inherit', env: process.env });\"",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio"

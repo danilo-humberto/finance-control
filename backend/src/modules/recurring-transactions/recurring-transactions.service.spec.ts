@@ -168,8 +168,9 @@ describe('RecurringTransactionsService', () => {
       expect(result.id).toBe(recurringId);
       expect(result.amount).toBe(55.9);
       expect(prismaService.transaction.createMany).toHaveBeenCalledTimes(1);
-      const createManyPayload = prismaService.transaction.createMany.mock
-        .calls[0][0] as { data: unknown[] };
+      const createManyCalls = prismaService.transaction.createMany.mock
+        .calls as Array<[{ data: unknown[] }]>;
+      const createManyPayload = createManyCalls[0][0];
       expect(createManyPayload.data).toHaveLength(12);
       expect(prismaService.installment.createMany).toHaveBeenCalledTimes(1);
     });
@@ -378,14 +379,14 @@ describe('RecurringTransactionsService', () => {
       });
 
       expect(result.creditCardId).toBeNull();
-      expect(prismaService.recurringTransaction.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            creditCardId: null,
-            paymentMethod: PaymentMethod.PIX,
-          }),
-        }),
-      );
+      const updateCalls = prismaService.recurringTransaction.update.mock
+        .calls as Array<
+        [{ data: { creditCardId?: string | null; paymentMethod?: PaymentMethod } }]
+      >;
+      expect(updateCalls[0][0].data).toMatchObject({
+        creditCardId: null,
+        paymentMethod: PaymentMethod.PIX,
+      });
     });
   });
 

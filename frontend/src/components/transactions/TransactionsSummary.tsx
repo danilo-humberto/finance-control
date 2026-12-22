@@ -1,5 +1,6 @@
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { formatSignedBalance } from '@/utils/currency';
 import { ArrowDown, ArrowUp, Wallet, type LucideIcon } from 'lucide-react';
 
 export type TransactionsSummaryData = {
@@ -90,8 +91,9 @@ export function TransactionsSummary({
                   valueColor,
                 )}
               >
-                {isNegativeBalance ? '-' : ''}
-                {formatCurrency(Math.abs(item.value))}
+                {item.tone === 'balance'
+                  ? formatSignedBalance(item.value, formatCurrency)
+                  : formatCurrency(Math.abs(item.value))}
               </p>
             )}
           </div>
