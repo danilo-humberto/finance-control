@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { CommitmentForecastCard } from '@/components/dashboard/CommitmentForecastCard';
 import { MonthlyCategoryExpensesChart } from '@/components/dashboard/MonthlyCategoryExpensesChart';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -163,6 +164,9 @@ function formatMonthlyChangeDescription(
 }
 
 export function DashboardDesktopView({
+  commitmentForecast,
+  commitmentForecastError,
+  commitmentForecastLoading,
   currentMonthYear,
   isCurrentMonth,
   kpis,
@@ -176,9 +180,11 @@ export function DashboardDesktopView({
   onNextMonth,
   onPreviousMonth,
   onResetCurrentMonth,
+  onRetryCommitmentForecast,
   onRetryInvoices,
   onRetryMonthlyCategoryExpenses,
   onRetryTransactions,
+  onSelectForecastMonth,
   selectedMonthYear,
   transactions,
   transactionsError,
@@ -379,6 +385,15 @@ export function DashboardDesktopView({
           onRetry={onRetryInvoices}
         />
       </div>
+
+      <CommitmentForecastCard
+        data={commitmentForecast}
+        error={commitmentForecastError}
+        loading={commitmentForecastLoading}
+        onRetry={onRetryCommitmentForecast}
+        onSelectMonth={onSelectForecastMonth}
+        variant="desktop"
+      />
 
       <RecentTransactionsDesktopTable
         error={transactionsError}

@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
+import { CommitmentForecastCard } from '@/components/dashboard/CommitmentForecastCard';
 import { type InvoiceFilterOption } from '@/components/invoices/InvoiceFilters';
 import { type InvoiceSummaryData } from '@/components/invoices/InvoiceSummaryCard';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { type InstallmentAction } from '@/hooks/useInvoicesQuery';
+import { type DashboardCommitmentForecast } from '@/types/dashboard';
 import { type InvoiceInstallment } from '@/types/invoice';
 import {
   InvoiceItemsTable,
@@ -60,6 +62,11 @@ type InvoicesDesktopViewProps = {
   canReopenInvoice?: boolean;
   isReopening?: boolean;
   onReopenInvoice?: () => void;
+  commitmentForecast: DashboardCommitmentForecast | null;
+  commitmentForecastLoading: boolean;
+  commitmentForecastError: string | null;
+  onRetryCommitmentForecast: () => void;
+  onSelectForecastMonth: (month: number, year: number) => void;
 };
 
 export function InvoicesDesktopView({
@@ -90,6 +97,11 @@ export function InvoicesDesktopView({
   canReopenInvoice = false,
   isReopening = false,
   onReopenInvoice,
+  commitmentForecast,
+  commitmentForecastLoading,
+  commitmentForecastError,
+  onRetryCommitmentForecast,
+  onSelectForecastMonth,
 }: InvoicesDesktopViewProps) {
   const filters: DesktopFilterConfig[] = [
     {
@@ -215,6 +227,16 @@ export function InvoicesDesktopView({
             <InvoiceUsagePanel invoice={invoice} />
             <CategoryBreakdownPanel categories={categoryBreakdown} />
           </section>
+
+          <CommitmentForecastCard
+            data={commitmentForecast}
+            error={commitmentForecastError}
+            loading={commitmentForecastLoading}
+            onRetry={onRetryCommitmentForecast}
+            onSelectMonth={onSelectForecastMonth}
+            subtitle={`Projeção dos próximos 6 meses no cartão ${invoice.cardName} (clique em um mês para abrir a fatura)`}
+            variant="desktop"
+          />
 
           <InvoiceItemsTable
             actionLoading={actionLoading}

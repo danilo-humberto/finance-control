@@ -23,7 +23,35 @@ import {
   type MonthlyExpensesByCategoryResponse,
   type TransactionResponse,
 } from '../transactions/transactions.service';
+import { QueryCommitmentForecastDto } from './dto/query-commitment-forecast.dto';
 import { QueryDashboardSummaryDto } from './dto/query-dashboard-summary.dto';
+
+export type CommitmentForecastMonthItem = {
+  month: number;
+  year: number;
+  installmentsAmount: number;
+  installmentsCount: number;
+  recurringAmount: number;
+  recurringCount: number;
+  totalAmount: number;
+};
+
+export type DashboardCommitmentForecastResponse = {
+  startMonth: number;
+  startYear: number;
+  monthsCount: number;
+  creditCardId: string | null;
+  totalCommitted: number;
+  totalInstallments: number;
+  totalRecurring: number;
+  averageMonthly: number;
+  peakMonth: {
+    month: number;
+    year: number;
+    totalAmount: number;
+  } | null;
+  months: CommitmentForecastMonthItem[];
+};
 
 export type DashboardInvoiceSummary = {
   id: string;
@@ -377,6 +405,241 @@ export class DashboardService {
       currentInvoices,
       expensesByCategory,
       recentTransactions: recentTransactionsResult.items,
+    };
+  }
+
+  async getCommitmentForecast(
+    userId: string,
+    query: QueryCommitmentForecastDto,
+  ): Promise<DashboardCommitmentForecastResponse> {
+    const today = getBusinessDateParts();
+    const startMonth = query.month ?? today.month;
+    const startYear = query.year ?? today.year;
+    const monthsCount = query.months ?? 6;
+    const creditCardId = query.creditCardId ?? null;
+
+    const periods = Array.from({ length: monthsCount }, (_, index) =>
+      addMonths({ month: startMonth, year: startYear }, index),
+    );
+    const lastPeriod = periods[periods.length - 1];
+    const nextAfterLastPeriod = addMonths(lastPeriod, 1);
+
+    await this.recurringTransactionsService?.ensureMaterializedThrough(
+      userId,
+      lastPeriod.year,
+      lastPeriod.month,
+    );
+
+    const periodFilters = periods.map((period) => ({
+      invoiceYear: period.year,
+      invoiceMonth: period.month,
+    }));
+
+    const startDate = new Date(Date.UTC(startYear, startMonth - 1, 1));
+    const endDateExclusive = new Date(
+      Date.UTC(nextAfterLastPeriod.year, nextAfterLastPeriod.month - 1, 1),
+    );
+
+    const cardFilter = creditCardId ? { creditCardId } : {};
+
+    const [
+      nonRecurringInstallmentsGrouped,
+      recurringInstallmentsGrouped,
+      nonCardRecurringTransactions,
+    ] = await Promise.all([
+      this.prismaService.installment.groupBy({
+        by: ['invoiceYear', 'invoiceMonth'],
+        where: {
+          userId,
+          ...cardFilter,
+          status: {
+            not: InstallmentStatus.CANCELED,
+          },
+          OR: periodFilters,
+          transaction: {
+            userId,
+            transactionType: TransactionType.EXPENSE,
+            paymentMethod: PaymentMethod.CREDIT_CARD,
+            recurringTransactionId: null,
+          },
+        },
+        _sum: {
+          amount: true,
+        },
+        _count: {
+          _all: true,
+        },
+      }),
+      this.prismaService.installment.groupBy({
+        by: ['invoiceYear', 'invoiceMonth'],
+        where: {
+          userId,
+          ...cardFilter,
+          status: {
+            not: InstallmentStatus.CANCELED,
+          },
+          OR: periodFilters,
+          transaction: {
+            userId,
+            transactionType: TransactionType.EXPENSE,
+            paymentMethod: PaymentMethod.CREDIT_CARD,
+            recurringTransactionId: {
+              not: null,
+            },
+          },
+        },
+        _sum: {
+          amount: true,
+        },
+        _count: {
+          _all: true,
+        },
+      }),
+      creditCardId
+        ? Promise.resolve([])
+        : this.prismaService.transaction.findMany({
+            where: {
+              userId,
+              transactionType: TransactionType.EXPENSE,
+              paymentMethod: {
+                not: PaymentMethod.CREDIT_CARD,
+              },
+              recurringTransactionId: {
+                not: null,
+              },
+              purchaseDate: {
+                gte: startDate,
+                lt: endDateExclusive,
+              },
+            },
+            select: {
+              amount: true,
+              purchaseDate: true,
+            },
+          }),
+    ]);
+
+    const bucketByPeriod = new Map<
+      string,
+      {
+        installmentsAmount: Prisma.Decimal;
+        installmentsCount: number;
+        recurringAmount: Prisma.Decimal;
+        recurringCount: number;
+      }
+    >();
+
+    for (const period of periods) {
+      bucketByPeriod.set(`${period.year}-${period.month}`, {
+        installmentsAmount: new Prisma.Decimal(0),
+        installmentsCount: 0,
+        recurringAmount: new Prisma.Decimal(0),
+        recurringCount: 0,
+      });
+    }
+
+    for (const row of nonRecurringInstallmentsGrouped) {
+      const bucket = bucketByPeriod.get(
+        `${row.invoiceYear}-${row.invoiceMonth}`,
+      );
+      if (!bucket) {
+        continue;
+      }
+      bucket.installmentsAmount = bucket.installmentsAmount.plus(
+        row._sum.amount ?? new Prisma.Decimal(0),
+      );
+      bucket.installmentsCount += row._count._all;
+    }
+
+    for (const row of recurringInstallmentsGrouped) {
+      const bucket = bucketByPeriod.get(
+        `${row.invoiceYear}-${row.invoiceMonth}`,
+      );
+      if (!bucket) {
+        continue;
+      }
+      bucket.recurringAmount = bucket.recurringAmount.plus(
+        row._sum.amount ?? new Prisma.Decimal(0),
+      );
+      bucket.recurringCount += row._count._all;
+    }
+
+    for (const transaction of nonCardRecurringTransactions) {
+      const txYear = transaction.purchaseDate.getUTCFullYear();
+      const txMonth = transaction.purchaseDate.getUTCMonth() + 1;
+      const bucket = bucketByPeriod.get(`${txYear}-${txMonth}`);
+      if (!bucket) {
+        continue;
+      }
+      bucket.recurringAmount = bucket.recurringAmount.plus(transaction.amount);
+      bucket.recurringCount += 1;
+    }
+
+    let totalInstallmentsDecimal = new Prisma.Decimal(0);
+    let totalRecurringDecimal = new Prisma.Decimal(0);
+
+    const months: CommitmentForecastMonthItem[] = periods.map((period) => {
+      const bucket = bucketByPeriod.get(`${period.year}-${period.month}`)!;
+      const totalDecimal = bucket.installmentsAmount.plus(
+        bucket.recurringAmount,
+      );
+
+      totalInstallmentsDecimal = totalInstallmentsDecimal.plus(
+        bucket.installmentsAmount,
+      );
+      totalRecurringDecimal = totalRecurringDecimal.plus(
+        bucket.recurringAmount,
+      );
+
+      return {
+        month: period.month,
+        year: period.year,
+        installmentsAmount: this.roundMoney(bucket.installmentsAmount),
+        installmentsCount: bucket.installmentsCount,
+        recurringAmount: this.roundMoney(bucket.recurringAmount),
+        recurringCount: bucket.recurringCount,
+        totalAmount: this.roundMoney(totalDecimal),
+      };
+    });
+
+    const totalCommittedDecimal = totalInstallmentsDecimal.plus(
+      totalRecurringDecimal,
+    );
+    const averageMonthlyDecimal =
+      monthsCount > 0
+        ? totalCommittedDecimal.div(monthsCount)
+        : new Prisma.Decimal(0);
+
+    const peakMonthCandidate = months.reduce<CommitmentForecastMonthItem | null>(
+      (peak, current) => {
+        if (current.totalAmount <= 0) {
+          return peak;
+        }
+        if (!peak || current.totalAmount > peak.totalAmount) {
+          return current;
+        }
+        return peak;
+      },
+      null,
+    );
+
+    return {
+      startMonth,
+      startYear,
+      monthsCount,
+      creditCardId,
+      totalCommitted: this.roundMoney(totalCommittedDecimal),
+      totalInstallments: this.roundMoney(totalInstallmentsDecimal),
+      totalRecurring: this.roundMoney(totalRecurringDecimal),
+      averageMonthly: this.roundMoney(averageMonthlyDecimal),
+      peakMonth: peakMonthCandidate
+        ? {
+            month: peakMonthCandidate.month,
+            year: peakMonthCandidate.year,
+            totalAmount: peakMonthCandidate.totalAmount,
+          }
+        : null,
+      months,
     };
   }
 

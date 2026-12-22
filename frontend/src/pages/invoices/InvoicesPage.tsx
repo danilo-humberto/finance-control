@@ -19,6 +19,7 @@ import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { RecurringDeleteDialog } from '@/components/transactions/RecurringDeleteDialog';
 import { useCategoriesQuery } from '@/hooks/useCategoriesQuery';
 import { useCreditCardsQuery } from '@/hooks/useCreditCardsQuery';
+import { useCommitmentForecastQuery } from '@/hooks/useDashboardQuery';
 import {
   type InstallmentAction,
   useInstallmentActionMutation,
@@ -95,6 +96,15 @@ export function InvoicesPage() {
 
   const cardsQuery = useCreditCardsQuery();
   const categoriesQuery = useCategoriesQuery();
+  const commitmentForecastQuery = useCommitmentForecastQuery(
+    {
+      month,
+      year,
+      months: 6,
+      creditCardId: selectedCardId || undefined,
+    },
+    Boolean(selectedCardId),
+  );
   const installmentActionMutation = useInstallmentActionMutation();
   const payInvoiceMutation = usePayInvoiceMutation();
   const reopenInvoiceMutation = useReopenInvoiceMutation();
@@ -113,6 +123,9 @@ export function InvoicesPage() {
     : null;
   const errorCategories = categoriesQuery.isError
     ? getApiErrorMessage(categoriesQuery.error)
+    : null;
+  const commitmentForecastError = commitmentForecastQuery.isError
+    ? getApiErrorMessage(commitmentForecastQuery.error)
     : null;
 
   const selectedMonthId = getMonthKey(month, year);
@@ -510,6 +523,17 @@ export function InvoicesPage() {
             canReopenInvoice={hasPaidInstallments}
             isReopening={reopenInvoiceMutation.isPending}
             onReopenInvoice={() => setReopenInvoiceDialogOpen(true)}
+            commitmentForecast={commitmentForecastQuery.data ?? null}
+            commitmentForecastLoading={
+              commitmentForecastQuery.isPending || waitingForDefaultCard
+            }
+            commitmentForecastError={commitmentForecastError}
+            onRetryCommitmentForecast={() =>
+              void commitmentForecastQuery.refetch()
+            }
+            onSelectForecastMonth={(nextMonth, nextYear) =>
+              handleMonthChange(getMonthKey(nextMonth, nextYear))
+            }
           />
         </Suspense>
       ) : (
@@ -517,6 +541,17 @@ export function InvoicesPage() {
           cardOptions={cardOptions}
           categoryBreakdown={categoryBreakdown}
           categoryOptions={categoryOptions}
+          commitmentForecast={commitmentForecastQuery.data ?? null}
+          commitmentForecastLoading={
+            commitmentForecastQuery.isPending || waitingForDefaultCard
+          }
+          commitmentForecastError={commitmentForecastError}
+          onRetryCommitmentForecast={() =>
+            void commitmentForecastQuery.refetch()
+          }
+          onSelectForecastMonth={(nextMonth, nextYear) =>
+            handleMonthChange(getMonthKey(nextMonth, nextYear))
+          }
           errorCards={errorCards}
           errorCategories={errorCategories}
           errorInvoice={errorInvoice}

@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import {
+  type DashboardCommitmentForecast,
   type DashboardCurrentInvoice,
   type DashboardMonthlyCategoryExpenses,
   type DashboardRecentTransaction,
@@ -172,6 +173,22 @@ export async function getDashboardMonthlyCategoryExpenses(
     '/transactions/monthly-expenses-by-category',
     {
       params: { month, year },
+    },
+  );
+
+  return unwrapResponseData(response.data);
+}
+
+export async function getDashboardCommitmentForecast(params?: {
+  month?: number;
+  year?: number;
+  months?: number;
+  creditCardId?: string;
+}): Promise<DashboardCommitmentForecast> {
+  const response = await api.get<ApiResponse<DashboardCommitmentForecast>>(
+    '/dashboard/commitment-forecast',
+    {
+      params,
     },
   );
 

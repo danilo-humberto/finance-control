@@ -22,6 +22,13 @@ export const queryKeys = {
     all: ['dashboard'] as const,
     summary: (month?: number, year?: number) =>
       [...queryKeys.dashboard.all, 'summary', { month, year }] as const,
+    commitmentForecast: (params?: {
+      month?: number;
+      year?: number;
+      months?: number;
+      creditCardId?: string;
+    }) =>
+      [...queryKeys.dashboard.all, 'commitmentForecast', params ?? {}] as const,
     invoices: () => [...queryKeys.dashboard.all, 'invoices'] as const,
     monthlyCategoryExpenses: (month: number, year: number) =>
       [

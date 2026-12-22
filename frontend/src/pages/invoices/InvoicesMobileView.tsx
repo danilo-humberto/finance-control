@@ -2,6 +2,7 @@ import { CreditCard, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { AuthMessage } from '@/components/auth/AuthMessage';
+import { CommitmentForecastCard } from '@/components/dashboard/CommitmentForecastCard';
 import {
   InvoiceFilters,
   type InvoiceFilterOption,
@@ -14,6 +15,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { usePreferences } from '@/hooks/usePreferences';
 import { cn } from '@/lib/utils';
+import { type DashboardCommitmentForecast } from '@/types/dashboard';
 import { type InvoiceInstallment } from '@/types/invoice';
 import {
   type InvoiceCategoryBreakdown,
@@ -24,6 +26,9 @@ type InvoicesMobileViewProps = {
   cardOptions: InvoiceFilterOption[];
   categoryBreakdown: InvoiceCategoryBreakdown[];
   categoryOptions: InvoiceFilterOption[];
+  commitmentForecast: DashboardCommitmentForecast | null;
+  commitmentForecastError: string | null;
+  commitmentForecastLoading: boolean;
   errorCards: string | null;
   errorCategories: string | null;
   errorInvoice: string | null;
@@ -52,6 +57,8 @@ type InvoicesMobileViewProps = {
   onPayInvoice: () => void;
   onReopenInvoice: () => void;
   onRetry: () => void;
+  onRetryCommitmentForecast: () => void;
+  onSelectForecastMonth: (month: number, year: number) => void;
   onToggleCategoryBreakdown: () => void;
 };
 
@@ -59,6 +66,9 @@ export function InvoicesMobileView({
   cardOptions,
   categoryBreakdown,
   categoryOptions,
+  commitmentForecast,
+  commitmentForecastError,
+  commitmentForecastLoading,
   errorCards,
   errorCategories,
   errorInvoice,
@@ -87,6 +97,8 @@ export function InvoicesMobileView({
   onPayInvoice,
   onReopenInvoice,
   onRetry,
+  onRetryCommitmentForecast,
+  onSelectForecastMonth,
   onToggleCategoryBreakdown,
 }: InvoicesMobileViewProps) {
   const { formatCurrency } = usePreferences();
@@ -236,6 +248,16 @@ export function InvoicesMobileView({
         onMonthChange={onMonthChange}
         onCardChange={onCardChange}
         onCategoryChange={onCategoryChange}
+      />
+
+      <CommitmentForecastCard
+        data={commitmentForecast}
+        error={commitmentForecastError}
+        loading={commitmentForecastLoading}
+        onRetry={onRetryCommitmentForecast}
+        onSelectMonth={onSelectForecastMonth}
+        subtitle={`Próximos 6 meses em ${invoiceSummary.cardName}`}
+        variant="mobile"
       />
 
       <InvoiceItemsList

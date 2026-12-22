@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { CommitmentForecastCard } from '@/components/dashboard/CommitmentForecastCard';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { InvoiceCarousel } from '@/components/dashboard/InvoiceCarousel';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
@@ -71,6 +72,9 @@ function formatMonthlyChangeHelper(
 }
 
 export function DashboardMobileView({
+  commitmentForecast,
+  commitmentForecastError,
+  commitmentForecastLoading,
   currentMonthYear,
   invoices,
   invoiceError,
@@ -80,6 +84,7 @@ export function DashboardMobileView({
   monthlyCategoryExpensesError,
   monthlyCategoryExpensesLoading,
   onAddCard,
+  onRetryCommitmentForecast,
   onRetryInvoices,
   onRetryMonthlyCategoryExpenses,
   onRetryTransactions,
@@ -282,6 +287,14 @@ export function DashboardMobileView({
         loading={monthlyCategoryExpensesLoading}
         error={monthlyCategoryExpensesError}
         onRetry={onRetryMonthlyCategoryExpenses}
+      />
+
+      <CommitmentForecastCard
+        data={commitmentForecast}
+        error={commitmentForecastError}
+        loading={commitmentForecastLoading}
+        onRetry={onRetryCommitmentForecast}
+        variant="mobile"
       />
 
       <RecentTransactions

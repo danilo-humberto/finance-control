@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import {
+  getDashboardCommitmentForecast,
   getDashboardMonthlyCategoryExpenses,
   getDashboardSummary,
 } from '@/services/dashboardService';
@@ -12,6 +13,23 @@ export function useDashboardSummaryQuery(month?: number, year?: number) {
   return useQuery({
     queryKey: queryKeys.dashboard.summary(month, year),
     queryFn: () => getDashboardSummary(month && year ? { month, year } : undefined),
+    staleTime: dashboardStaleTime,
+  });
+}
+
+export function useCommitmentForecastQuery(
+  params?: {
+    month?: number;
+    year?: number;
+    months?: number;
+    creditCardId?: string;
+  },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.dashboard.commitmentForecast(params),
+    queryFn: () => getDashboardCommitmentForecast(params),
+    enabled,
     staleTime: dashboardStaleTime,
   });
 }

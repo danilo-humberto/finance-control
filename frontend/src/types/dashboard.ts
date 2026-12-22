@@ -94,3 +94,30 @@ export type DashboardMonthlyCategoryExpenses = {
   total: number;
   categories: DashboardMonthlyCategoryExpense[];
 };
+
+export type CommitmentForecastMonthItem = {
+  month: number;
+  year: number;
+  installmentsAmount: number;
+  installmentsCount: number;
+  recurringAmount: number;
+  recurringCount: number;
+  totalAmount: number;
+};
+
+export type DashboardCommitmentForecast = {
+  startMonth: number;
+  startYear: number;
+  monthsCount: number;
+  creditCardId: string | null;
+  totalCommitted: number;
+  totalInstallments: number;
+  totalRecurring: number;
+  averageMonthly: number;
+  peakMonth: {
+    month: number;
+    year: number;
+    totalAmount: number;
+  } | null;
+  months: CommitmentForecastMonthItem[];
+};

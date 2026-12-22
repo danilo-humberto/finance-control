@@ -5,6 +5,7 @@ import type {
   CreditCardResponse,
   CreditCardsService,
 } from '../credit-cards/credit-cards.service';
+import type { RecurringTransactionsService } from '../recurring-transactions/recurring-transactions.service';
 import type { TransactionsService } from '../transactions/transactions.service';
 import { DashboardService } from './dashboard.service';
 
@@ -12,6 +13,7 @@ describe('DashboardService', () => {
   let prismaService: {
     transaction: {
       aggregate: jest.Mock;
+      findMany: jest.Mock;
     };
     installment: {
       aggregate: jest.Mock;
@@ -24,6 +26,9 @@ describe('DashboardService', () => {
   let transactionsService: {
     getMonthlyExpensesByCategory: jest.Mock;
     findAll: jest.Mock;
+  };
+  let recurringTransactionsService: {
+    ensureMaterializedThrough: jest.Mock;
   };
   let service: DashboardService;
 
@@ -79,6 +84,7 @@ describe('DashboardService', () => {
     prismaService = {
       transaction: {
         aggregate: jest.fn(),
+        findMany: jest.fn(),
       },
       installment: {
         aggregate: jest.fn(),
@@ -92,11 +98,15 @@ describe('DashboardService', () => {
       getMonthlyExpensesByCategory: jest.fn(),
       findAll: jest.fn(),
     };
+    recurringTransactionsService = {
+      ensureMaterializedThrough: jest.fn().mockResolvedValue(undefined),
+    };
 
     service = new DashboardService(
       prismaService as unknown as PrismaService,
       creditCardsService as unknown as CreditCardsService,
       transactionsService as unknown as TransactionsService,
+      recurringTransactionsService as unknown as RecurringTransactionsService,
     );
   });
 
@@ -202,6 +212,119 @@ describe('DashboardService', () => {
       page: 1,
       limit: 5,
       includeFuture: false,
+    });
+  });
+
+  describe('getCommitmentForecast', () => {
+    it('projects 6 months separating installments from card and non-card recurring expenses', async () => {
+      prismaService.installment.groupBy
+        .mockResolvedValueOnce([
+          {
+            invoiceYear: 2026,
+            invoiceMonth: 12,
+            _sum: { amount: new Prisma.Decimal('400.50') },
+            _count: { _all: 2 },
+          },
+          {
+            invoiceYear: 2027,
+            invoiceMonth: 1,
+            _sum: { amount: new Prisma.Decimal('250.00') },
+            _count: { _all: 1 },
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            invoiceYear: 2026,
+            invoiceMonth: 12,
+            _sum: { amount: new Prisma.Decimal('59.90') },
+            _count: { _all: 1 },
+          },
+          {
+            invoiceYear: 2027,
+            invoiceMonth: 1,
+            _sum: { amount: new Prisma.Decimal('59.90') },
+            _count: { _all: 1 },
+          },
+        ]);
+
+      prismaService.transaction.findMany.mockResolvedValue([
+        {
+          amount: new Prisma.Decimal('120.00'),
+          purchaseDate: new Date('2026-12-10T00:00:00.000Z'),
+        },
+        {
+          amount: new Prisma.Decimal('120.00'),
+          purchaseDate: new Date('2027-02-10T00:00:00.000Z'),
+        },
+      ]);
+
+      const result = await service.getCommitmentForecast(userId, {
+        month: 12,
+        year: 2026,
+        months: 6,
+      });
+
+      expect(
+        recurringTransactionsService.ensureMaterializedThrough,
+      ).toHaveBeenCalledWith(userId, 2027, 5);
+
+      expect(result.monthsCount).toBe(6);
+      expect(result.creditCardId).toBeNull();
+      expect(result.months).toHaveLength(6);
+      expect(result.months[0]).toEqual({
+        month: 12,
+        year: 2026,
+        installmentsAmount: 400.5,
+        installmentsCount: 2,
+        recurringAmount: 179.9,
+        recurringCount: 2,
+        totalAmount: 580.4,
+      });
+      expect(result.months[1]).toEqual({
+        month: 1,
+        year: 2027,
+        installmentsAmount: 250,
+        installmentsCount: 1,
+        recurringAmount: 59.9,
+        recurringCount: 1,
+        totalAmount: 309.9,
+      });
+      expect(result.months[2]).toEqual({
+        month: 2,
+        year: 2027,
+        installmentsAmount: 0,
+        installmentsCount: 0,
+        recurringAmount: 120,
+        recurringCount: 1,
+        totalAmount: 120,
+      });
+      expect(result.totalInstallments).toBe(650.5);
+      expect(result.totalRecurring).toBe(359.8);
+      expect(result.totalCommitted).toBe(1010.3);
+      expect(result.averageMonthly).toBe(168.38);
+      expect(result.peakMonth).toEqual({
+        month: 12,
+        year: 2026,
+        totalAmount: 580.4,
+      });
+    });
+
+    it('skips non-card recurring transactions when filtered by creditCardId and handles empty state', async () => {
+      prismaService.installment.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      const result = await service.getCommitmentForecast(userId, {
+        month: 12,
+        year: 2026,
+        creditCardId: cardOpen.id,
+      });
+
+      expect(prismaService.transaction.findMany).not.toHaveBeenCalled();
+      expect(result.creditCardId).toBe(cardOpen.id);
+      expect(result.totalCommitted).toBe(0);
+      expect(result.peakMonth).toBeNull();
+      expect(result.months).toHaveLength(6);
     });
   });
 });
