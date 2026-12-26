@@ -1,6 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, type CreditCard } from '@prisma/client';
 
+import {
+  addMonths,
+  getCurrentCycleMonthYear,
+} from '../../common/date/business-date.util';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { CreditCardsService } from './credit-cards.service';
 
@@ -110,16 +114,38 @@ describe('CreditCardsService', () => {
     });
   });
 
-  it('lists only credit cards from the authenticated user with real used and available limits', async () => {
+  it('lists only credit cards from the authenticated user with real used and available limits excluding future recurring installments', async () => {
+    const currentCycle = getCurrentCycleMonthYear(creditCard);
+    const nextCycle = addMonths(currentCycle, 1);
+
     prismaService.creditCard.findMany.mockResolvedValue([creditCard]);
-    prismaService.installment.groupBy.mockResolvedValue([
-      {
-        creditCardId: creditCard.id,
-        _sum: {
-          amount: new Prisma.Decimal('425.55'),
+    prismaService.installment.groupBy
+      .mockResolvedValueOnce([
+        {
+          creditCardId: creditCard.id,
+          _sum: {
+            amount: new Prisma.Decimal('325.55'),
+          },
         },
-      },
-    ]);
+      ])
+      .mockResolvedValueOnce([
+        {
+          creditCardId: creditCard.id,
+          invoiceYear: currentCycle.year,
+          invoiceMonth: currentCycle.month,
+          _sum: {
+            amount: new Prisma.Decimal('100.00'),
+          },
+        },
+        {
+          creditCardId: creditCard.id,
+          invoiceYear: nextCycle.year,
+          invoiceMonth: nextCycle.month,
+          _sum: {
+            amount: new Prisma.Decimal('999.00'),
+          },
+        },
+      ]);
 
     await expect(service.findAll(userId)).resolves.toEqual([
       {
@@ -137,14 +163,83 @@ describe('CreditCardsService', () => {
         createdAt: 'desc',
       },
     });
-    expect(prismaService.installment.groupBy).toHaveBeenCalledWith({
+    expect(prismaService.installment.groupBy).toHaveBeenNthCalledWith(1, {
       by: ['creditCardId'],
       where: {
         userId,
         creditCardId: {
-          not: null,
+          in: [creditCard.id],
         },
         status: 'OPEN',
+        transaction: {
+          recurringTransactionId: null,
+        },
+      },
+      _sum: {
+        amount: true,
+      },
+    });
+    expect(prismaService.installment.groupBy).toHaveBeenNthCalledWith(2, {
+      by: ['creditCardId', 'invoiceYear', 'invoiceMonth'],
+      where: {
+        userId,
+        creditCardId: {
+          in: [creditCard.id],
+        },
+        status: 'OPEN',
+        transaction: {
+          recurringTransactionId: {
+            not: null,
+          },
+        },
+      },
+      _sum: {
+        amount: true,
+      },
+    });
+  });
+
+  it('computes usedLimit in findOne excluding future recurring installments beyond the current cycle', async () => {
+    const currentCycle = getCurrentCycleMonthYear(creditCard);
+    prismaService.creditCard.findFirst.mockResolvedValue(creditCard);
+    prismaService.installment.aggregate.mockResolvedValue({
+      _sum: {
+        amount: new Prisma.Decimal('250.00'),
+      },
+    });
+
+    await expect(service.findOne(userId, creditCard.id)).resolves.toEqual({
+      ...creditCardResponse,
+      usedLimit: 250,
+      availableLimit: 1250,
+    });
+
+    expect(prismaService.installment.aggregate).toHaveBeenCalledWith({
+      where: {
+        userId,
+        creditCardId: creditCard.id,
+        status: 'OPEN',
+        OR: [
+          {
+            transaction: {
+              recurringTransactionId: null,
+            },
+          },
+          {
+            transaction: {
+              recurringTransactionId: {
+                not: null,
+              },
+            },
+            OR: [
+              { invoiceYear: { lt: currentCycle.year } },
+              {
+                invoiceYear: currentCycle.year,
+                invoiceMonth: { lte: currentCycle.month },
+              },
+            ],
+          },
+        ],
       },
       _sum: {
         amount: true,

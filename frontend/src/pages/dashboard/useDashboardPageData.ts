@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '@/utils/apiError';
 import {
   addMonthsToMonthYear,
   getCurrentMonthYear,
+  type MonthYear,
 } from '@/utils/invoiceCycle';
 
 type UseDashboardPageDataOptions = {
@@ -22,14 +23,16 @@ export function useDashboardPageData(
   const navigate = useNavigate();
   const { user } = useAuth();
   const initialMonthYear = useMemo(() => getCurrentMonthYear(), []);
-  const [selectedMonthYear, setSelectedMonthYear] = useState(initialMonthYear);
+  const [explicitMonthYear, setExplicitMonthYear] =
+    useState<MonthYear | null>(null);
+  const selectedMonthYear = explicitMonthYear ?? initialMonthYear;
   const summaryQuery = useDashboardSummaryQuery(
-    selectedMonthYear.month,
-    selectedMonthYear.year,
+    explicitMonthYear?.month,
+    explicitMonthYear?.year,
   );
   const commitmentForecastQuery = useCommitmentForecastQuery({
-    month: selectedMonthYear.month,
-    year: selectedMonthYear.year,
+    month: explicitMonthYear?.month,
+    year: explicitMonthYear?.year,
     months: 6,
   });
 
@@ -37,24 +40,26 @@ export function useDashboardPageData(
   const currentMonthYear = summary
     ? { month: summary.month, year: summary.year }
     : selectedMonthYear;
-  const isCurrentMonth =
-    selectedMonthYear.month === initialMonthYear.month &&
-    selectedMonthYear.year === initialMonthYear.year;
+  const isCurrentMonth = explicitMonthYear === null;
 
   const onPreviousMonth = useCallback(() => {
-    setSelectedMonthYear((current) => addMonthsToMonthYear(current, -1));
-  }, []);
-
-  const onNextMonth = useCallback(() => {
-    setSelectedMonthYear((current) => addMonthsToMonthYear(current, 1));
-  }, []);
-
-  const onResetCurrentMonth = useCallback(() => {
-    setSelectedMonthYear(initialMonthYear);
+    setExplicitMonthYear((current) =>
+      addMonthsToMonthYear(current ?? initialMonthYear, -1),
+    );
   }, [initialMonthYear]);
 
+  const onNextMonth = useCallback(() => {
+    setExplicitMonthYear((current) =>
+      addMonthsToMonthYear(current ?? initialMonthYear, 1),
+    );
+  }, [initialMonthYear]);
+
+  const onResetCurrentMonth = useCallback(() => {
+    setExplicitMonthYear(null);
+  }, []);
+
   const onSelectForecastMonth = useCallback((month: number, year: number) => {
-    setSelectedMonthYear({ month, year });
+    setExplicitMonthYear({ month, year });
   }, []);
 
   const summaryError = summaryQuery.isError

@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { InstallmentStatus, Prisma, type CreditCard } from '@prisma/client';
 
+import {
+  compareMonthYear,
+  getCurrentCycleMonthYear,
+} from '../../common/date/business-date.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCreditCardDto } from './dto/create-credit-card.dto';
 import { UpdateCreditCardDto } from './dto/update-credit-card.dto';
@@ -40,38 +44,94 @@ export class CreditCardsService {
   }
 
   async findAll(userId: string): Promise<CreditCardResponse[]> {
-    const [creditCards, openInstallmentsByCard] = await Promise.all([
-      this.prismaService.creditCard.findMany({
-        where: {
-          userId,
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      }),
-      this.prismaService.installment.groupBy({
-        by: ['creditCardId'],
-        where: {
-          userId,
-          creditCardId: {
-            not: null,
+    const creditCards = await this.prismaService.creditCard.findMany({
+      where: {
+        userId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    if (creditCards.length === 0) {
+      return [];
+    }
+
+    const cardIds = creditCards.map((card) => card.id);
+    const currentCycleByCardId = new Map(
+      creditCards.map((card) => [card.id, getCurrentCycleMonthYear(card)]),
+    );
+
+    const [nonRecurringOpenByCard, recurringOpenByCardPeriod] =
+      await Promise.all([
+        this.prismaService.installment.groupBy({
+          by: ['creditCardId'],
+          where: {
+            userId,
+            creditCardId: {
+              in: cardIds,
+            },
+            status: InstallmentStatus.OPEN,
+            transaction: {
+              recurringTransactionId: null,
+            },
           },
-          status: InstallmentStatus.OPEN,
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-    ]);
+          _sum: {
+            amount: true,
+          },
+        }),
+        this.prismaService.installment.groupBy({
+          by: ['creditCardId', 'invoiceYear', 'invoiceMonth'],
+          where: {
+            userId,
+            creditCardId: {
+              in: cardIds,
+            },
+            status: InstallmentStatus.OPEN,
+            transaction: {
+              recurringTransactionId: {
+                not: null,
+              },
+            },
+          },
+          _sum: {
+            amount: true,
+          },
+        }),
+      ]);
 
     const usedLimitMap = new Map<string, Prisma.Decimal>();
-    for (const row of openInstallmentsByCard) {
+    for (const row of nonRecurringOpenByCard) {
       if (row.creditCardId) {
         usedLimitMap.set(
           row.creditCardId,
           row._sum.amount ?? new Prisma.Decimal(0),
         );
       }
+    }
+
+    for (const row of recurringOpenByCardPeriod) {
+      if (!row.creditCardId) {
+        continue;
+      }
+
+      const currentCycle = currentCycleByCardId.get(row.creditCardId);
+      if (
+        !currentCycle ||
+        compareMonthYear(
+          { year: row.invoiceYear, month: row.invoiceMonth },
+          currentCycle,
+        ) > 0
+      ) {
+        continue;
+      }
+
+      const currentTotal =
+        usedLimitMap.get(row.creditCardId) ?? new Prisma.Decimal(0);
+      usedLimitMap.set(
+        row.creditCardId,
+        currentTotal.plus(row._sum.amount ?? new Prisma.Decimal(0)),
+      );
     }
 
     return creditCards.map((creditCard) =>
@@ -83,23 +143,44 @@ export class CreditCardsService {
   }
 
   async findOne(userId: string, id: string): Promise<CreditCardResponse> {
-    const [creditCard, openAggregate] = await Promise.all([
-      this.findOwnedCreditCard(userId, id),
-      this.prismaService.installment.aggregate({
-        where: {
-          userId,
-          creditCardId: id,
-          status: InstallmentStatus.OPEN,
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-    ]);
+    const creditCard = await this.findOwnedCreditCard(userId, id);
 
     if (!creditCard) {
       throw new NotFoundException('Credit card not found.');
     }
+
+    const currentCycle = getCurrentCycleMonthYear(creditCard);
+    const openAggregate = await this.prismaService.installment.aggregate({
+      where: {
+        userId,
+        creditCardId: id,
+        status: InstallmentStatus.OPEN,
+        OR: [
+          {
+            transaction: {
+              recurringTransactionId: null,
+            },
+          },
+          {
+            transaction: {
+              recurringTransactionId: {
+                not: null,
+              },
+            },
+            OR: [
+              { invoiceYear: { lt: currentCycle.year } },
+              {
+                invoiceYear: currentCycle.year,
+                invoiceMonth: { lte: currentCycle.month },
+              },
+            ],
+          },
+        ],
+      },
+      _sum: {
+        amount: true,
+      },
+    });
 
     return this.mapCreditCard(
       creditCard,
